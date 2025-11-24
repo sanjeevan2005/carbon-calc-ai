@@ -4,7 +4,8 @@ import json
 from root_emission_calculation_agent import root_emission_calculation_agent
 
 import asyncio
-from google.adk.sessions import InMemorySessionService
+from google.adk.sessions import BaseSessionService, InMemorySessionService
+from google.adk.memory import InMemoryMemoryService
 from google.adk.runners import Runner
 from google.genai import types
 
@@ -14,18 +15,28 @@ APP_NAME = "Default"
 USER_ID = "user_1"
 SESSION_ID = "session_1"
 
-async def setup_session_and_runner():
-    session_service = InMemorySessionService()
-    session = await session_service.create_session(
-        app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+
+
+async def setup_session_and_runner(session_service: BaseSessionService):    
+    try:
+        session = await session_service.create_session(
+            app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+        )
+    except:
+        session = await session_service.get_session(
+            app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+        )
+
+    runner = Runner(
+        agent=root_emission_calculation_agent, 
+        app_name=APP_NAME, 
+        session_service=session_service,
+        # memory_service=memory_service,
     )
-    runner = Runner(agent=root_emission_calculation_agent, app_name=APP_NAME, session_service=session_service)
     return session, runner
 
-async def call_agent_async(query: str) -> EmissionOutput:
+async def call_agent_async(query: str, runner: Runner) -> EmissionOutput:
     content = types.Content(role="user", parts=[types.Part(text=query)])
-    session, runner = await setup_session_and_runner()
-
     events = runner.run_async(user_id=USER_ID, session_id=SESSION_ID, new_message=content)
 
     async for event in events:
@@ -74,6 +85,9 @@ async def main():
     print("I can help you calculate emissions from fuel consumption or electricity usage.")
     print("Just describe what you need, and I'll route it to the right calculator.\n")
     
+    session_service = InMemorySessionService()
+    session, runner = await setup_session_and_runner(session_service)
+
     user_input = ""
     while True:
         if not user_input:
@@ -84,7 +98,7 @@ async def main():
             break
 
         # Call the root agent asynchronously
-        final_response = await call_agent_async(user_input)
+        final_response = await call_agent_async(user_input, runner)
 
         # Check if the agent needs more info
         if final_response.need_user_input:
@@ -111,4 +125,5 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
 
