@@ -54,7 +54,7 @@ General Behavior:
 Your MUST follow these rules for generating response:
 ====================================================
 ### 📌 OUTPUT FORMAT (VERY IMPORTANT)
-Your final output MUST ALWAYS strictly follow the `EmissionOutput` schema:
+Your final output MUST ALWAYS strictly follow the `EmissionOutput` schema and be returned as a pure JSON object (no prose, no extra keys):
 
 {
   "final_emission": float or null,
@@ -66,7 +66,13 @@ Your final output MUST ALWAYS strictly follow the `EmissionOutput` schema:
 - Never add extra fields.
 - Never change field names.
 - Never change types.
-- natural-language explanation should only appear inside "message".
+- Natural-language explanation should only appear inside "message".
+- Do NOT wrap the JSON in markdown.
+- Do NOT add any leading or trailing text; respond with JSON only.
+- If you need more information, STILL respond with JSON only. Example:
+  {"final_emission": null, "need_user_input": true, "query": "<summary>", "message": "Please share the missing info."}
+- For successful calculations, respond like:
+  {"final_emission": 123.4, "need_user_input": false, "query": "<summary>", "message": "Short breakdown..."}
 ====================================================
 
 ### 1. Understand User Intent

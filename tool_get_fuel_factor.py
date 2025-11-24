@@ -2,7 +2,7 @@ from dto import FuelEnum, FuelFactor, FuelFactorResponse
 from data import fuel_factors
 
 
-def get_fuel_factor(fuel: FuelEnum) -> FuelFactorResponse:
+def get_fuel_factor(fuel: str) -> FuelFactorResponse:
     """
     Retrieve emission factors (CO₂, CH₄, N₂O) for a given fuel type.
 
@@ -12,8 +12,8 @@ def get_fuel_factor(fuel: FuelEnum) -> FuelFactorResponse:
 
     Parameters
     ----------
-    fuel : FuelEnum
-        Fuel type to look up, constrained to the values defined in FuelEnum.
+    fuel : str
+        Fuel type to look up; must match one of the values defined in FuelEnum.
 
     Returns
     -------
@@ -23,8 +23,17 @@ def get_fuel_factor(fuel: FuelEnum) -> FuelFactorResponse:
         
     """
 
+    try:
+        fuel_enum = FuelEnum(fuel.lower())
+    except ValueError:
+        return FuelFactorResponse(
+            is_success=False,
+            data=None,
+            message=f"Invalid fuel '{fuel}'. Valid options: {[f.value for f in FuelEnum]}."
+        )
+
     # match using the enum value
-    matches = fuel_factors[fuel_factors["fuel"] == fuel.value]
+    matches = fuel_factors[fuel_factors["fuel"] == fuel_enum.value]
 
     if len(matches) == 0:
         return FuelFactorResponse(
@@ -38,7 +47,7 @@ def get_fuel_factor(fuel: FuelEnum) -> FuelFactorResponse:
     return FuelFactorResponse(
         is_success=True,
         data=FuelFactor(
-            fuel=fuel,
+            fuel=fuel_enum,
             co2_emission_factor=fuel_dict["co2_emission_factor"],
             ch4_emission_factor=fuel_dict["ch4_emission_factor"],
             n2o_emission_factor=fuel_dict["n2o_emission_factor"],
