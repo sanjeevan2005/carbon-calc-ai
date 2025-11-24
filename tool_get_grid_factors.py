@@ -54,8 +54,10 @@ def get_grid_factors(country: str, year: int) -> GridEmissionFactorResponse:
         ef = matches.iloc[0].to_dict()
 
         # Convert to typed model
+        # Use country_enum (already validated) instead of ef["country"] 
+        # since GridFactor.country expects CountryEnum, not a string
         grid_factor = GridFactor(
-            country=ef["country"],
+            country=country_enum,
             year=ef["year"],
             emission_factor=ef["emission_factor"]
         )
