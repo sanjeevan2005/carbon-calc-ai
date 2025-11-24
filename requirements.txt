@@ -16,3 +16,4 @@ mcp-tools
 pandas
 numpy
 pydantic
+gradio

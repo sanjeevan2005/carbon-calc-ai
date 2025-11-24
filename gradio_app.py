@@ -1,0 +1,204 @@
+
+
+import json
+import asyncio
+import gradio as gr
+from root_emission_calculation_agent import root_emission_calculation_agent
+from google.adk.sessions import BaseSessionService, InMemorySessionService
+from google.adk.runners import Runner
+from google.genai import types
+from dto import EmissionOutput
+
+APP_NAME = "Default"
+USER_ID = "user_1"
+SESSION_ID = "session_1"
+
+# Global runner instance
+runner = None
+session_service = None
+
+async def setup_session_and_runner(session_service: BaseSessionService):    
+    try:
+        session = await session_service.create_session(
+            app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+        )
+    except:
+        session = await session_service.get_session(
+            app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+        )
+
+    runner = Runner(
+        agent=root_emission_calculation_agent, 
+        app_name=APP_NAME, 
+        session_service=session_service,
+    )
+    return session, runner
+
+async def call_agent_async(query: str, runner: Runner) -> EmissionOutput:
+    content = types.Content(role="user", parts=[types.Part(text=query)])
+    events = runner.run_async(user_id=USER_ID, session_id=SESSION_ID, new_message=content)
+
+    async for event in events:
+        if event.is_final_response():
+            parts = getattr(event.content, "parts", None) or []
+            text_chunks = [
+                part.text for part in parts if hasattr(part, "text") and part.text
+            ]
+
+            if not text_chunks:
+                # Try to get response from state if available
+                if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
+                    state = event.actions.state_delta
+                    if 'initial_ghg_emission_response' in state:
+                        return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
+                return EmissionOutput(
+                    final_emission=None,
+                    need_user_input=True,
+                    query=query,
+                    message="No response received from agent."
+                )
+
+            final_response = "\n".join(text_chunks).strip()
+            
+            # Try to parse as JSON first
+            try:
+                return EmissionOutput.model_validate(json.loads(final_response))
+            except (json.JSONDecodeError, ValueError):
+                # If not JSON, try to get from state
+                if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
+                    state = event.actions.state_delta
+                    if 'initial_ghg_emission_response' in state:
+                        return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
+                # Return the text response as message
+                return EmissionOutput(
+                    final_emission=None,
+                    need_user_input=False,
+                    query=query,
+                    message=final_response
+                )
+
+def format_response(output: EmissionOutput) -> str:
+    """Format the EmissionOutput for display in Gradio"""
+    if output.need_user_input:
+        result = "⚠️ **More Information Needed**\n\n"
+        if output.query:
+            result += f"**Query:** {output.query}\n\n"
+        if output.message:
+            result += f"{output.message}\n"
+        return result
+    elif output.final_emission is not None:
+        result = "✅ **Emission Calculation Complete**\n\n"
+        result += f"**Total Emissions:** {output.final_emission:.2f} kg CO₂e\n\n"
+        if output.message:
+            result += f"**Details:**\n{output.message}\n"
+        return result
+    else:
+        result = "❌ **Error**\n\n"
+        if output.message:
+            result += f"{output.message}\n"
+        else:
+            result += "An error occurred while processing your request.\n"
+        return result
+
+async def process_query(query: str, history: list) -> tuple:
+    """Process user query and return response"""
+    global runner, session_service
+    
+    if not query or not query.strip():
+        return history, ""
+    
+    # Initialize runner if not already done
+    if runner is None:
+        session_service = InMemorySessionService()
+        _, runner = await setup_session_and_runner(session_service)
+    
+    try:
+        # Call the agent
+        response = await call_agent_async(query, runner)
+        
+        # Format the response
+        formatted_response = format_response(response)
+        
+        # Add user message and bot response to history in Gradio's expected format
+        # Format: list of dicts with 'role' and 'content' keys
+        history.append({"role": "user", "content": query})
+        history.append({"role": "assistant", "content": formatted_response})
+        
+        return history, ""
+    except Exception as e:
+        error_msg = f"❌ **Error**\n\nAn error occurred: {str(e)}"
+        history.append({"role": "user", "content": query})
+        history.append({"role": "assistant", "content": error_msg})
+        return history, ""
+
+# Gradio supports async functions directly, so we can use process_query directly
+
+def create_gradio_interface():
+    """Create and launch the Gradio interface"""
+    
+    with gr.Blocks(title="GHG Emission Calculator") as demo:
+        gr.Markdown(
+            """
+            # 🌍 GHG Emission Calculator
+            
+            Calculate greenhouse gas emissions from **fuel consumption** or **electricity usage**.
+            
+            **Examples:**
+            - "I use 50 liters of diesel per day"
+            - "My monthly electricity consumption is 300 kWh in Japan for 2022"
+            - "Calculate emissions for 100 liters of petrol"
+            
+            Just describe your fuel or electricity usage, and I'll calculate the emissions for you!
+            """
+        )
+        
+        chatbot = gr.Chatbot(
+            label="Conversation",
+            height=500
+        )
+        
+        with gr.Row():
+            msg = gr.Textbox(
+                label="Your Question",
+                placeholder="Enter your query here...",
+                scale=4,
+                container=False
+            )
+            submit_btn = gr.Button("Submit", variant="primary", scale=1)
+            clear_btn = gr.Button("Clear", scale=1)
+        
+        gr.Examples(
+            examples=[
+                "I use 50 liters of diesel per day. Calculate annual emissions.",
+                "My monthly electricity consumption is 300 kWh in Japan for 2022",
+                "Calculate emissions for 100 liters of petrol",
+                "I run a small delivery fleet of 12 diesel vans. Each travels average 50km per day. Estimate annual emissions.",
+                "Estimate annual emissions for 120 kWh monthly electricity consumption in USA for 2022"
+            ],
+            inputs=msg
+        )
+        
+        async def respond(message, history):
+            """Handle user message and get bot response"""
+            if not message or not message.strip():
+                return history, ""
+            
+            # Get bot response (process_query will add both user message and response)
+            updated_history, _ = await process_query(message, history)
+            return updated_history, ""
+        
+        msg.submit(respond, [msg, chatbot], [chatbot, msg])
+        submit_btn.click(respond, [msg, chatbot], [chatbot, msg])
+        clear_btn.click(lambda: ([], ""), None, [chatbot, msg], queue=False)
+    
+    return demo
+
+if __name__ == "__main__":
+    demo = create_gradio_interface()
+    demo.launch(
+        server_name="0.0.0.0",
+        server_port=7860,
+        share=False,
+        show_error=True
+    )
+
