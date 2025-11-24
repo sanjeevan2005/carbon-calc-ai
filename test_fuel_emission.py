@@ -57,17 +57,17 @@ async def main():
         # Call the agent asynchronously
         final_response = await call_agent_async(user_input)
 
-        print("--------------------------------")
-        print(final_response)    
-        print("--------------------------------")
-
         # Check if the agent needs more info
         if final_response.need_user_input:
-            user_input = input(f"\nMore details needed → {final_response.query}:{final_response.message}")
+            print(f"\nMore details needed → {final_response.query}:{final_response.message}")
+            user_input = input("\nYour response: ")
             continue
-
-        print("\n✓ Done.\n")
-        break
+        elif final_response.final_emission:
+            print(f"\nFinal emission: {final_response.final_emission}")
+            break
+        else:
+            print(f"\nError: {final_response.message}")
+            break
 
 if __name__ == "__main__":
     asyncio.run(main())

@@ -8,12 +8,13 @@ from dto import EmissionOutput
 
 from google.adk.agents import LoopAgent, LlmAgent, BaseAgent, SequentialAgent
 from google.adk.models.google_llm import Gemini
+from google.genai import types
 
 from retry_config import retry_config
 
 fuel_based_emission_calculation_agent = LlmAgent(
     name="fuel_based_emission_calculation_agent",
-    model=Gemini(model="gemini-2.5-flash-lite", retry_options=retry_config),
+    model=Gemini(model="gemini-2.5-flash", retry_options=retry_config),    
     instruction="""
 You are a precise and reliable GHG emission calculation assistant specialized in fuel-based emission estimation.
 
