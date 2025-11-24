@@ -12,6 +12,19 @@ class FuelEnum(str, Enum):
     biodiesel = "biodiesel"
     ethanol = "ethanol"
 
+class CountryEnum(str, Enum):
+    global_average = "global_average"
+    usa = "usa"
+    india = "india"
+    uk = "uk"
+    germany = "germany"
+    china = "china"
+    france = "france"
+    australia = "australia"
+    brazil = "brazil"
+    japan = "japan"
+    canada = "canada"
+    south_africa = "south_africa"
     
 class FuelFactor(BaseModel):
     fuel: FuelEnum = Field(
@@ -72,3 +85,17 @@ class EmissionOutput(BaseModel):
         default=None,
         description="A human-readable message describing the result or next steps."
     )
+
+
+class GridFactor(BaseModel):
+    country: CountryEnum = Field(..., description="Country name.")
+    year: int = Field(..., description="Year of the emission factor.")
+    emission_factor: float = Field(
+        ..., 
+        description="Grid emission factor in kg CO₂e per kWh."
+    )
+
+class GridEmissionFactorResponse(BaseModel):
+    is_success: bool
+    data: Optional[GridFactor] = None
+    message: str = ""
