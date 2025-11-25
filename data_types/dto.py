@@ -2,6 +2,10 @@ from enum import Enum
 from typing import Optional, Dict, Any
 from pydantic import BaseModel, Field
 
+class GasEnum(str, Enum):
+    co2 = "co2"
+    ch4 = "ch4"
+    n2o = "n2o"
 
 class FuelEnum(str, Enum):
     diesel = "diesel"
@@ -39,6 +43,12 @@ class FuelFactor(BaseModel):
     n2o_emission_factor: float = Field(
         description="N₂O emission factor (kg/unit)"
     )
+    density: float = Field(
+        description="Density of the fuel (kg/L)"
+    )
+    ncv: float = Field(
+        description="Net Calorific Value of the fuel (kJ/kg)"
+    )
 
     
 class FuelFactorResponse(BaseModel):
@@ -53,8 +63,15 @@ class FuelFactorResponse(BaseModel):
     )
 
 class EmissionData(BaseModel):
-    kg_co2e: float = Field(..., description="Total emissions in kilograms of CO₂e.")
-    tco2e: float = Field(..., description="Total emissions in tonnes of CO₂e.")
+    kg_co2: float = Field(..., description="Total emissions in kilograms of CO₂.")
+    kg_ch4: float = Field(..., description="Total emissions in kilograms of CH₄.")
+    kg_n2o: float = Field(..., description="Total emissions in kilograms of N₂O.")
+    kg_co2e: float = Field(..., description="Total emissions in kilograms of CO₂ equivalent.")
+   
+    t_co2: float = Field(..., description="Total emissions in tonnes of CO₂e.")
+    t_ch4: float = Field(..., description="Total emissions in tonnes of CH₄.")
+    t_n2o: float = Field(..., description="Total emissions in tonnes of N₂O.")
+    t_co2e: float = Field(..., description="Total emissions in tonnes of CO₂ equivalent.")
     
 class EmissionCalculationResponse(BaseModel):
     is_success: bool = Field(..., description="Whether emission calculation succeeded.")

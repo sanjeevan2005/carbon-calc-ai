@@ -51,8 +51,9 @@ def get_fuel_factor(fuel: str) -> FuelFactorResponse:
             co2_emission_factor=fuel_dict["co2_emission_factor"],
             ch4_emission_factor=fuel_dict["ch4_emission_factor"],
             n2o_emission_factor=fuel_dict["n2o_emission_factor"],
+            density=fuel_dict["density"],
+            ncv=fuel_dict["ncv"],
         ),
         message="OK"
     )
-
 
