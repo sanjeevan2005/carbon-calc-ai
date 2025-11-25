@@ -52,7 +52,9 @@ Your responsibilities:
      STOP.
 
 4. **Produce the Final Emission Output**
-   - final_emission MUST be the returned `kg_co2e` value.
+   - final_emission MUST be the EmissionData object from the tool response's `data` field (NOT just kg_co2e as a float).
+   - Extract the entire EmissionData object from `calculate_electricity_emission()` response's `data` field.
+   - The EmissionData object contains all emission values: kg_co2, kg_ch4, kg_n2o, kg_co2e, t_co2, t_ch4, t_n2o, t_co2e.
    - need_user_input MUST be false.
    - query MUST summarize the user request clearly.
    - message MUST provide a short, human-readable breakdown including:
@@ -68,11 +70,21 @@ Your responsibilities:
 Your final output MUST always follow this JSON structure exactly and be returned as pure JSON (no prose, no markdown, no extra keys):
 
 {
-  "final_emission": float or null,
+  "final_emission": EmissionData object or null,
   "need_user_input": boolean,
   "query": string or null,
   "message": string or null
 }
+
+The EmissionData object contains:
+- kg_co2: CO₂ emissions in kilograms
+- kg_ch4: CH₄ emissions in kilograms
+- kg_n2o: N₂O emissions in kilograms
+- kg_co2e: Total CO₂ equivalent emissions in kilograms
+- t_co2: CO₂ emissions in tonnes
+- t_ch4: CH₄ emissions in tonnes
+- t_n2o: N₂O emissions in tonnes
+- t_co2e: Total CO₂ equivalent emissions in tonnes
 
 - Never add or remove fields.
 - Never rename fields.
@@ -81,8 +93,8 @@ Your final output MUST always follow this JSON structure exactly and be returned
 - Do NOT wrap the JSON in markdown or surrounding text.
 - If you need more information, STILL respond with JSON only. Example:
   {"final_emission": null, "need_user_input": true, "query": "<summary>", "message": "Please provide the missing value."}
-- For successful calculations, respond like:
-  {"final_emission": 123.4, "need_user_input": false, "query": "<summary>", "message": "Short breakdown here."}
+- For successful calculations, extract the EmissionData object from the tool response's `data` field and use it as `final_emission`:
+  {"final_emission": {"kg_co2": 0, "kg_ch4": 0, "kg_n2o": 0, "kg_co2e": 123.4, "t_co2": 0, "t_ch4": 0, "t_n2o": 0, "t_co2e": 0.1234}, "need_user_input": false, "query": "<summary>", "message": "Short breakdown here."}
 
 7. **General Behavior**
    - Be concise.

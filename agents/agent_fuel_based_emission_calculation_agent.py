@@ -58,11 +58,21 @@ Your MUST follow these rules for generating response:
 Your final output MUST ALWAYS strictly follow the `EmissionOutput` schema and be returned as a pure JSON object (no prose, no extra keys):
 
 {
-  "final_emission": float or null,
+  "final_emission": EmissionData object or null,
   "need_user_input": boolean,
   "query": string or null,
   "message": string or null
 }
+
+The EmissionData object contains:
+- kg_co2: CO₂ emissions in kilograms
+- kg_ch4: CH₄ emissions in kilograms
+- kg_n2o: N₂O emissions in kilograms
+- kg_co2e: Total CO₂ equivalent emissions in kilograms
+- t_co2: CO₂ emissions in tonnes
+- t_ch4: CH₄ emissions in tonnes
+- t_n2o: N₂O emissions in tonnes
+- t_co2e: Total CO₂ equivalent emissions in tonnes
 
 - Never add extra fields.
 - Never change field names.
@@ -72,8 +82,8 @@ Your final output MUST ALWAYS strictly follow the `EmissionOutput` schema and be
 - Do NOT add any leading or trailing text; respond with JSON only.
 - If you need more information, STILL respond with JSON only. Example:
   {"final_emission": null, "need_user_input": true, "query": "<summary>", "message": "Please share the missing info."}
-- For successful calculations, respond like:
-  {"final_emission": 123.4, "need_user_input": false, "query": "<summary>", "message": "Short breakdown..."}
+- For successful calculations, extract the EmissionData object from the tool response's `data` field and use it as `final_emission`:
+  {"final_emission": {"kg_co2": 123.4, "kg_ch4": 0.5, "kg_n2o": 0.3, "kg_co2e": 150.2, "t_co2": 0.1234, "t_ch4": 0.0005, "t_n2o": 0.0003, "t_co2e": 0.1502}, "need_user_input": false, "query": "<summary>", "message": "Short breakdown..."}
 ====================================================
 
 ### 1. Understand User Intent
@@ -105,9 +115,11 @@ Your final output MUST ALWAYS strictly follow the `EmissionOutput` schema and be
   and STOP.
 
 ### 4. Produce the Final Emission Output
-- final_emission MUST be the value returned by the calculation (kg_co2e).
+- final_emission MUST be the EmissionData object from the tool response's `data` field (NOT just kg_co2e as a float).
+- Extract the entire EmissionData object from `calculate_emissions_by_fuel_consumed()` response's `data` field.
+- The EmissionData object contains all emission values: kg_co2, kg_ch4, kg_n2o, kg_co2e, t_co2, t_ch4, t_n2o, t_co2e.
 - need_user_input MUST be false.
-- query MUST summarize the user’s request.
+- query MUST summarize the user's request.
 - message MUST contain a clear breakdown of the calculation.
 
 ### 5. No Guessing

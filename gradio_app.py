@@ -88,7 +88,14 @@ def format_response(output: EmissionOutput) -> str:
         return result
     elif output.final_emission is not None:
         result = "✅ **Emission Calculation Complete**\n\n"
-        result += f"**Total Emissions:** {output.final_emission:.2f} kg CO₂e\n\n"
+        result += f"**CO₂ Emissions:** {output.final_emission.kg_co2:.2f} kg CO₂\n"
+        result += f"**CH₄ Emissions:** {output.final_emission.kg_ch4:.2f} kg CH₄\n"
+        result += f"**N₂O Emissions:** {output.final_emission.kg_n2o:.2f} kg N₂O\n"
+        result += f"**Total Emissions:** {output.final_emission.kg_co2e:.2f} kg CO₂e\n\n"
+        result += f"**CO₂ Emissions:** {output.final_emission.t_co2:.2f} tonnes CO₂\n"
+        result += f"**CH₄ Emissions:** {output.final_emission.t_ch4:.2f} tonnes CH₄\n"
+        result += f"**N₂O Emissions:** {output.final_emission.t_n2o:.2f} tonnes N₂O\n"
+        result += f"**Total Emissions:** {output.final_emission.t_co2e:.2f} tonnes CO₂e\n\n"
         if output.message:
             result += f"**Details:**\n{output.message}\n"
         return result
@@ -115,6 +122,10 @@ async def process_query(query: str, history: list) -> tuple:
     try:
         # Call the agent
         response = await call_agent_async(query, runner)
+
+        print("Response::::::::::::::")
+        print(response)
+        print("Response::::::::::::::")
         
         # Format the response
         formatted_response = format_response(response)

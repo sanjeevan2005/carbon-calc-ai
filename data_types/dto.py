@@ -86,9 +86,9 @@ class EmissionCalculationResponse(BaseModel):
     
 
 class EmissionOutput(BaseModel):
-    final_emission: Optional[float] = Field(
+    final_emission: Optional[EmissionData] = Field(
         default=None,
-        description="Final calculated emission value."
+        description="Final calculated emission data. This is json object of EmissionData and includes kg_co2e, t_co2e, kg_co2, kg_ch4, kg_n2o, t_co2, t_ch4, t_n2o."
     )
     need_user_input: bool = Field(
         default=False,
