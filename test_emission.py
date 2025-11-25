@@ -1,7 +1,7 @@
 
 
 import json
-from root_emission_calculation_agent import root_emission_calculation_agent
+from agents.root_emission_calculation_agent import root_emission_calculation_agent
 
 import asyncio
 from google.adk.sessions import BaseSessionService, InMemorySessionService
