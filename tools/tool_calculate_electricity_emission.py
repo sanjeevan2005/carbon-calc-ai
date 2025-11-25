@@ -1,4 +1,4 @@
-from dto import EmissionCalculationResponse, EmissionData
+from data_types.dto import EmissionCalculationResponse, EmissionData
 
 
 def calculate_electricity_emission(

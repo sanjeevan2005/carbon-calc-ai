@@ -1,4 +1,4 @@
-from dto import EmissionCalculationResponse, EmissionData, FuelFactor
+from data_types.dto import EmissionCalculationResponse, EmissionData, FuelFactor
 
 
 def calculate_emissions_by_fuel_consumed(

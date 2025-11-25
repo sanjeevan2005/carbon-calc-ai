@@ -1,5 +1,5 @@
-from data import grid_emission_factors
-from dto import CountryEnum, GridEmissionFactorResponse, GridFactor
+from data.data import grid_emission_factors
+from data_types.dto import CountryEnum, GridEmissionFactorResponse, GridFactor
 
 
 def get_grid_factors(country: str, year: int) -> GridEmissionFactorResponse:

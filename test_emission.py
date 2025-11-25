@@ -9,7 +9,7 @@ from google.adk.memory import InMemoryMemoryService
 from google.adk.runners import Runner
 from google.genai import types
 
-from dto import EmissionOutput
+from data_types.dto import EmissionOutput
 
 APP_NAME = "Default"
 USER_ID = "user_1"

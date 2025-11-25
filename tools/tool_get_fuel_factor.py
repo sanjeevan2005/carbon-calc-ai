@@ -1,5 +1,5 @@
-from dto import FuelEnum, FuelFactor, FuelFactorResponse
-from data import fuel_factors
+from data_types.dto import FuelEnum, FuelFactor, FuelFactorResponse
+from data.data import fuel_factors
 
 
 def get_fuel_factor(fuel: str) -> FuelFactorResponse:

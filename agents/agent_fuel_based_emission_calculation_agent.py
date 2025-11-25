@@ -1,16 +1,16 @@
 
 
 
-from tool_calculate_emissions_by_fuel_consumed import calculate_emissions_by_fuel_consumed
-from tool_get_fuel_factor import get_fuel_factor
-from dto import EmissionOutput
+from tools.tool_calculate_emissions_by_fuel_consumed import calculate_emissions_by_fuel_consumed
+from tools.tool_get_fuel_factor import get_fuel_factor
+from data_types.dto import EmissionOutput
 
 
 from google.adk.agents import LoopAgent, LlmAgent, BaseAgent, SequentialAgent
 from google.adk.models.google_llm import Gemini
 from google.genai import types
 
-from retry_config import retry_config
+from config.retry_config import retry_config
 
 fuel_based_emission_calculation_agent = LlmAgent(
     name="fuel_based_emission_calculation_agent",

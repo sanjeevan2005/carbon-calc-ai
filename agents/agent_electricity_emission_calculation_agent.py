@@ -1,18 +1,15 @@
 
 
-
-from retry_config import retry_config
-from tool_calculate_electricity_emission import calculate_electricity_emission
-from tool_calculate_emissions_by_fuel_consumed import calculate_emissions_by_fuel_consumed
-from tool_get_fuel_factor import get_fuel_factor
-from dto import EmissionOutput
+from config.retry_config import retry_config
+from tools.tool_calculate_electricity_emission import calculate_electricity_emission
+from tools.tool_get_grid_factors import get_grid_factors
+from data_types.dto import EmissionOutput
 
 
 from google.adk.agents import LoopAgent, LlmAgent, BaseAgent, SequentialAgent
 from google.adk.models.google_llm import Gemini
 from google.genai import types
 
-from tool_get_grid_factors import get_grid_factors
 
 electricity_emission_calculation_agent = LlmAgent(
     name="electricity_emission_calculation_agent",

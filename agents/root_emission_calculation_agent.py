@@ -1,13 +1,13 @@
 
 
-from agent_fuel_based_emission_calculation_agent import fuel_based_emission_calculation_agent
-from agent_electricity_emission_calculation_agent import electricity_emission_calculation_agent
-from dto import EmissionOutput
+from agents.agent_fuel_based_emission_calculation_agent import fuel_based_emission_calculation_agent
+from agents.agent_electricity_emission_calculation_agent import electricity_emission_calculation_agent
+from config.retry_config import retry_config
+from data_types.dto import EmissionOutput
 
 from google.adk.agents import LlmAgent
 from google.adk.models.google_llm import Gemini
 from google.adk.tools.agent_tool import AgentTool
-from retry_config import retry_config
 
 root_emission_calculation_agent = LlmAgent(
     name="root_emission_calculation_agent",
