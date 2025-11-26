@@ -10,6 +10,7 @@ from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.adk.memory import InMemoryMemoryService # Import MemoryService
 from google.adk.apps.app import App, EventsCompactionConfig
 from google.adk.sessions.sqlite_session_service import SqliteSessionService
+from utils.sqlite_memory_service import SqliteMemoryService
 
 
 
@@ -27,10 +28,7 @@ SESSION_ID = "session_1"
 # Global runner instance
 runner = None
 session_service = None
-
-memory_service = (
-    InMemoryMemoryService()
-)  
+memory_service = None
 
 db_path = "emissions_sessions.db"
 
@@ -204,7 +202,7 @@ def build_emission_chart():
 
 async def process_query(query: str, history: list) -> tuple:
     """Process user query and return response"""
-    global runner, session_service
+    global runner, session_service, memory_service
     
     if not query or not query.strip():
         return history, ""
@@ -213,11 +211,24 @@ async def process_query(query: str, history: list) -> tuple:
     if runner is None:
         # session_service = InMemorySessionService()
         session_service = SqliteSessionService(db_path=db_path)
+        # Use SQLite memory service instead of in-memory
+        memory_service = SqliteMemoryService(db_path=db_path)
         _, runner = await setup_session_and_runner(session_service)
     
     try:
         # Call the agent
         response = await call_agent_async(query, runner)
+        
+        # Save session to memory after agent response
+        if memory_service is not None:
+            try:
+                session = await session_service.get_session(
+                    app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+                )
+                await memory_service.add_session_to_memory(session)
+            except Exception as mem_error:
+                # Log but don't fail if memory save fails
+                print(f"Warning: Failed to save to memory: {mem_error}")
         
         # Format the response
         formatted_response = format_response(response)

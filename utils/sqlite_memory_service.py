@@ -1,0 +1,209 @@
+import aiosqlite
+import json
+import base64
+from typing import Optional, Any
+from google.adk.memory import BaseMemoryService
+from google.adk.memory.base_memory_service import SearchMemoryResponse
+from google.adk.memory.memory_entry import MemoryEntry
+from google.adk.sessions import Session
+
+
+def _serialize_for_json(obj: Any) -> Any:
+    """
+    Recursively serialize objects to be JSON-compatible.
+    Converts bytes to base64 strings and handles other non-serializable types.
+    """
+    if isinstance(obj, bytes):
+        return base64.b64encode(obj).decode('utf-8')
+    elif isinstance(obj, dict):
+        return {k: _serialize_for_json(v) for k, v in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        return [_serialize_for_json(item) for item in obj]
+    elif hasattr(obj, 'model_dump'):
+        # Pydantic models
+        return _serialize_for_json(obj.model_dump())
+    elif hasattr(obj, '__dict__'):
+        # Regular objects
+        return _serialize_for_json(obj.__dict__)
+    elif isinstance(obj, (str, int, float, bool, type(None))):
+        return obj
+    else:
+        # Fallback: convert to string
+        return str(obj)
+
+
+class SqliteMemoryService(BaseMemoryService):
+    """
+    SQLite-based memory service that persists memory entries to a SQLite database.
+    """
+    
+    def __init__(self, db_path: str):
+        """
+        Initialize the SQLite memory service.
+        
+        Parameters
+        ----------
+        db_path : str
+            Path to the SQLite database file.
+        """
+        self.db_path = db_path
+        self._initialized = False
+    
+    async def _ensure_initialized(self):
+        """Create the memory table if it doesn't exist."""
+        if self._initialized:
+            return
+        
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("""
+                CREATE TABLE IF NOT EXISTS memory_entries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    app_name TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    session_data TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            await db.execute("""
+                CREATE INDEX IF NOT EXISTS idx_app_user 
+                ON memory_entries(app_name, user_id)
+            """)
+            await db.commit()
+        
+        self._initialized = True
+    
+    async def add_session_to_memory(self, session: Session) -> None:
+        """
+        Add a session to memory storage.
+        
+        Parameters
+        ----------
+        session : Session
+            The session to store in memory.
+        """
+        await self._ensure_initialized()
+        
+        # Serialize session data
+        # Session object uses 'id' not 'session_id'
+        session_id = session.id if hasattr(session, 'id') else getattr(session, 'session_id', 'unknown')
+        
+        # Serialize events - handle bytes and other non-serializable types
+        events = []
+        for event in getattr(session, 'events', []):
+            if hasattr(event, 'model_dump'):
+                try:
+                    events.append(_serialize_for_json(event.model_dump()))
+                except Exception:
+                    events.append(_serialize_for_json(event))
+            else:
+                events.append(_serialize_for_json(event))
+        
+        # Serialize state - handle bytes and other non-serializable types
+        state = {}
+        if hasattr(session, 'state'):
+            if hasattr(session.state, 'model_dump'):
+                try:
+                    state = _serialize_for_json(session.state.model_dump())
+                except Exception:
+                    state = _serialize_for_json(session.state)
+            elif hasattr(session.state, '__dict__'):
+                state = _serialize_for_json(session.state.__dict__)
+            else:
+                state = _serialize_for_json(session.state)
+        
+        session_data = {
+            "session_id": session_id,
+            "app_name": session.app_name,
+            "user_id": session.user_id,
+            "events": events,
+            "state": state,
+        }
+        
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("""
+                INSERT INTO memory_entries (app_name, user_id, session_id, session_data)
+                VALUES (?, ?, ?, ?)
+            """, (
+                session.app_name,
+                session.user_id,
+                session_id,
+                json.dumps(session_data)
+            ))
+            await db.commit()
+    
+    async def search_memory(
+        self, 
+        *, 
+        app_name: str, 
+        user_id: str, 
+        query: str
+    ) -> SearchMemoryResponse:
+        """
+        Search memory entries for a given query.
+        
+        Parameters
+        ----------
+        app_name : str
+            Application name to filter by.
+        user_id : str
+            User ID to filter by.
+        query : str
+            Search query string.
+        
+        Returns
+        -------
+        SearchMemoryResponse
+            Response containing matching memory entries.
+        """
+        await self._ensure_initialized()
+        
+        # Simple text search in session data
+        # For more sophisticated search, you could use full-text search or embeddings
+        query_lower = query.lower()
+        matching_memories = []
+        
+        async with aiosqlite.connect(self.db_path) as db:
+            async with db.execute("""
+                SELECT session_data, created_at, id
+                FROM memory_entries 
+                WHERE app_name = ? AND user_id = ?
+                ORDER BY created_at DESC
+            """, (app_name, user_id)) as cursor:
+                rows = await cursor.fetchall()
+                
+                for row in rows:
+                    session_data_str, created_at, entry_id = row
+                    session_data = json.loads(session_data_str)
+                    
+                    # Simple keyword matching - check if query appears in session data
+                    session_text = json.dumps(session_data).lower()
+                    if query_lower in session_text:
+                        # Extract text content from session events for MemoryEntry
+                        # This is a simplified conversion - you may need to adjust based on your needs
+                        content_text = ""
+                        events = session_data.get("events", [])
+                        for event in events:
+                            if isinstance(event, dict):
+                                content = event.get("content", {})
+                                if isinstance(content, dict):
+                                    parts = content.get("parts", [])
+                                    for part in parts:
+                                        if isinstance(part, dict) and "text" in part:
+                                            content_text += part["text"] + " "
+                        
+                        # Create MemoryEntry from session data
+                        memory_entry = MemoryEntry(
+                            id=str(entry_id),
+                            content=content_text.strip() if content_text else query,
+                            author="system",
+                            timestamp=created_at,
+                            custom_metadata={"session_id": session_data.get("session_id", "")}
+                        )
+                        matching_memories.append(memory_entry)
+        
+        # Return SearchMemoryResponse with matching entries (limit to 10 results)
+        return SearchMemoryResponse(
+            memories=matching_memories[:10]
+        )
+

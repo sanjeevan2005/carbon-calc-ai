@@ -9,7 +9,6 @@
 # pydantic==2.12.4
 
 google-adk
-google-adk[mongo]
 google-genai
 mcp>=1.12.3,<2.0.0
 mcp-tools
