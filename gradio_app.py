@@ -7,6 +7,8 @@ import gradio as gr
 import plotly.graph_objects as go
 from agents.root_emission_calculation_agent import root_emission_calculation_agent
 from google.adk.sessions import BaseSessionService, InMemorySessionService
+from google.adk.memory import InMemoryMemoryService # Import MemoryService
+
 from google.adk.runners import Runner
 from google.genai import types
 
@@ -20,6 +22,10 @@ SESSION_ID = "session_1"
 # Global runner instance
 runner = None
 session_service = None
+
+memory_service = (
+    InMemoryMemoryService()
+)  
 
 async def setup_session_and_runner(session_service: BaseSessionService):    
     try:
@@ -35,6 +41,7 @@ async def setup_session_and_runner(session_service: BaseSessionService):
         agent=root_emission_calculation_agent, 
         app_name=APP_NAME, 
         session_service=session_service,
+        memory_service=memory_service,
     )
     return session, runner
 

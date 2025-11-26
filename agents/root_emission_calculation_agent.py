@@ -2,12 +2,15 @@
 
 from agents.agent_fuel_based_emission_calculation_agent import fuel_based_emission_calculation_agent
 from agents.agent_electricity_emission_calculation_agent import electricity_emission_calculation_agent
+from google.adk.tools import load_memory # Tool to query memory
 from config.retry_config import retry_config
 from data_types.dto import EmissionOutput
 
 from google.adk.agents import LlmAgent
 from google.adk.models.google_llm import Gemini
 from google.adk.tools.agent_tool import AgentTool
+
+from utils.utils import auto_save_to_memory
 
 root_emission_calculation_agent = LlmAgent(
     name="root_emission_calculation_agent",
@@ -59,6 +62,10 @@ You are a smart routing assistant for GHG emission calculations. Your job is to 
   - CO₂, CH₄, and N₂O emissions separately (in both kg and tonnes)
   - Total CO₂ equivalent (in both kg and tonnes)
 - Include any error messages or requests for additional information in the `message` field
+
+**Memory:**
+- Use the 'load_memory' tool if the answer might be in past conversations.
+- You can use the `load_memory` tool to query the memory for past conversations.
 """,
     tools=[
         AgentTool(
@@ -68,9 +75,11 @@ You are a smart routing assistant for GHG emission calculations. Your job is to 
         AgentTool(
             agent=electricity_emission_calculation_agent,
             skip_summarization=True,
-        )
+        ),
+        load_memory
     ],
     output_schema=EmissionOutput,
+    after_agent_callback=auto_save_to_memory,
     output_key="initial_ghg_emission_response"
 )
 
