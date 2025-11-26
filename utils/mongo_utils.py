@@ -64,7 +64,7 @@ def get_emission_collection(
     return client[resolved_db][resolved_collection]
 
 
-def save_emission_record(
+def save_emission_record_in_database(
     record: EmissionRecord,
     uri: Optional[str] = None,
     db_name: Optional[str] = None,
