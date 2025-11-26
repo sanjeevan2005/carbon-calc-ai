@@ -3,7 +3,23 @@ from data_types.dto import FuelEnum, GasEnum
 
 
 fuel_factors = pd.DataFrame([
-    {"fuel": FuelEnum.diesel.value, "co2_emission_factor": 67500, "ch4_emission_factor": 1.5, "n2o_emission_factor": 3.44, "density": 0.85, "ncv": 42700 }
+    {"fuel": FuelEnum.diesel.value, "co2_emission_factor": 67500, "ch4_emission_factor": 1.5, "n2o_emission_factor": 3.44, "density": 0.85, "ncv": 42700 },
+    {"fuel": FuelEnum.crudoil.value, "co2_emission_factor": 73300, "ch4_emission_factor": 10, "n2o_emission_factor": 0.6, "density": 0.79, "ncv": 42.3},
+    {"fuel": FuelEnum.gas_diesel_oil.value, "co2_emission_factor": 74100, "ch4_emission_factor": 3, "n2o_emission_factor": 0.6, "density": 0.84, "ncv": 43 },
+    {"fuel": FuelEnum.liquefied_petroleum_gases.value, "co2_emission_factor": 63100, "ch4_emission_factor": 1, "n2o_emission_factor": 0.1, "density": 0.97, "ncv": 47.3},
+    {"fuel": FuelEnum.motor_gasoline.value, "co2_emission_factor": 69300, "ch4_emission_factor": 3, "n2o_emission_factor": 0.6, "density": 0.7525, "ncv": 44.3},
+    {"fuel": FuelEnum.natural_gas_liquids.value, "co2_emission_factor": 64200, "ch4_emission_factor": 10, "n2o_emission_factor": 0.6, "density": 0.41, "ncv": 44.2},
+    {"fuel": FuelEnum.other_kerosene.value, "co2_emission_factor": 71900, "ch4_emission_factor": 3, "n2o_emission_factor": 0.6, "density": 0.78, "ncv": 43.8},
+    {"fuel": FuelEnum.petroleum_coke.value, "co2_emission_factor": 97500, "ch4_emission_factor": 3, "n2o_emission_factor": 0.6, "density": 0.97, "ncv": 32.5},
+    {"fuel": FuelEnum.residual_fuel_oil.value, "co2_emission_factor": 77400, "ch4_emission_factor": 3, "n2o_emission_factor": 0.6, "density": 0.9, "ncv": 40.4},
+    {"fuel": FuelEnum.coal_tar.value, "co2_emission_factor": 80700, "ch4_emission_factor": 1, "n2o_emission_factor": 1.5, "density": 1.18, "ncv": 28},
+    {"fuel": FuelEnum.charcoal.value, "co2_emission_factor": 112000, "ch4_emission_factor": 200, "n2o_emission_factor": 4, "density": 0.2, "ncv": 29.5},
+    {"fuel": FuelEnum.biodiesel.value, "co2_emission_factor": 70800, "ch4_emission_factor": 3, "n2o_emission_factor": 0.6, "density": 0.86, "ncv": 27},
+    {"fuel": FuelEnum.biogasoline.value, "co2_emission_factor": 70800, "ch4_emission_factor": 3, "n2o_emission_factor": 0.6, "density": 0.789, "ncv": 27},
+    {"fuel": FuelEnum.sulphite_lyes.value, "co2_emission_factor": 95300, "ch4_emission_factor": 3, "n2o_emission_factor": 2, "density": 1.07, "ncv": 11.8},
+    {"fuel": FuelEnum.landfill_gas.value, "co2_emission_factor": 54600, "ch4_emission_factor": 1, "n2o_emission_factor": 0.1, "density": 1.15, "ncv": 50.4},
+    {"fuel": FuelEnum.other_biogas.value, "co2_emission_factor": 54600, "ch4_emission_factor": 1, "n2o_emission_factor": 0.1, "density": 0.00115, "ncv": 50.4},
+    {"fuel": FuelEnum.sludge_gas.value, "co2_emission_factor": 54600, "ch4_emission_factor": 1, "n2o_emission_factor": 0.1, "density": 0.00115, "ncv": 50.4}
 ])
 
 grid_emission_factors = pd.DataFrame([
