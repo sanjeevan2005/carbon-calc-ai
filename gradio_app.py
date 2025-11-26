@@ -2,6 +2,7 @@
 
 import json
 import asyncio
+import uuid
 
 import gradio as gr
 import plotly.graph_objects as go
@@ -22,25 +23,25 @@ from data_types.dto import EmissionOutput
 from utils.mongo_utils import fetch_emission_metrics
 
 APP_NAME = "Default"
-USER_ID = "user_1"
-SESSION_ID = "session_1"
 
-# Global runner instance
+# Global runner instance (will be reset per user/session)
 runner = None
 session_service = None
 memory_service = None
+current_user_id = None
+current_session_id = None
 
 db_path = "emissions_sessions.db"
 
 
-async def setup_session_and_runner(session_service: BaseSessionService):    
+async def setup_session_and_runner(session_service: BaseSessionService, user_id: str, session_id: str):    
     try:
         session = await session_service.create_session(
-            app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+            app_name=APP_NAME, user_id=user_id, session_id=session_id
         )
     except:
         session = await session_service.get_session(
-            app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+            app_name=APP_NAME, user_id=user_id, session_id=session_id
         )
 
     # runner = Runner(
@@ -65,9 +66,9 @@ async def setup_session_and_runner(session_service: BaseSessionService):
     )
     return session, runner
 
-async def call_agent_async(query: str, runner: Runner) -> EmissionOutput:
+async def call_agent_async(query: str, runner: Runner, user_id: str, session_id: str) -> EmissionOutput:
     content = types.Content(role="user", parts=[types.Part(text=query)])
-    events = runner.run_async(user_id=USER_ID, session_id=SESSION_ID, new_message=content)
+    events = runner.run_async(user_id=user_id, session_id=session_id, new_message=content)
 
     async for event in events:
         if event.is_final_response():
@@ -200,30 +201,34 @@ def build_emission_chart():
     )
     return fig
 
-async def process_query(query: str, history: list) -> tuple:
+async def process_query(query: str, history: list, user_id: str, session_id: str) -> tuple:
     """Process user query and return response"""
-    global runner, session_service, memory_service
+    global runner, session_service, memory_service, current_user_id, current_session_id
     
     if not query or not query.strip():
         return history, ""
     
-    # Initialize runner if not already done
-    if runner is None:
+    # Reset runner if user_id or session_id changed (new session)
+    if (runner is None or 
+        current_user_id != user_id or 
+        current_session_id != session_id):
         # session_service = InMemorySessionService()
         session_service = SqliteSessionService(db_path=db_path)
         # Use SQLite memory service instead of in-memory
         memory_service = SqliteMemoryService(db_path=db_path)
-        _, runner = await setup_session_and_runner(session_service)
+        _, runner = await setup_session_and_runner(session_service, user_id, session_id)
+        current_user_id = user_id
+        current_session_id = session_id
     
     try:
         # Call the agent
-        response = await call_agent_async(query, runner)
+        response = await call_agent_async(query, runner, user_id, session_id)
         
         # Save session to memory after agent response
         if memory_service is not None:
             try:
                 session = await session_service.get_session(
-                    app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+                    app_name=APP_NAME, user_id=user_id, session_id=session_id
                 )
                 await memory_service.add_session_to_memory(session)
             except Exception as mem_error:
@@ -251,68 +256,153 @@ def create_gradio_interface():
     """Create and launch the Gradio interface"""
     
     with gr.Blocks(title="GHG Emission Calculator") as demo:
-        gr.Markdown(
-            """
-            # 🌍 GHG Emission Calculator
-            
-            Calculate greenhouse gas emissions from **fuel consumption** or **electricity usage**.
-            
-            **Examples:**
-            - "I use 50 liters of diesel per day"
-            - "My monthly electricity consumption is 300 kWh in Japan for 2022"
-            - "Calculate emissions for 100 liters of petrol"
-            
-            Just describe your fuel or electricity usage, and I'll calculate the emissions for you!
-            """
-        )
+        # State to store user_id and session_id
+        state = gr.State(value={"user_id": None, "session_id": None, "logged_in": False})
         
-        chatbot = gr.Chatbot(
-            label="Conversation",
-            height=500
-        )
-        
-        with gr.Row():
-            msg = gr.Textbox(
-                label="Your Question",
-                placeholder="Enter your query here...",
-                scale=4,
-                container=False
+        # Login interface (shown first)
+        with gr.Column(visible=True) as login_interface:
+            gr.Markdown(
+                """
+                # 🌍 GHG Emission Calculator
+                
+                Welcome! Please enter your name to start calculating greenhouse gas emissions.
+                """
             )
-            submit_btn = gr.Button("Submit", variant="primary", scale=1)
-            clear_btn = gr.Button("Clear", scale=1)
+            name_input = gr.Textbox(
+                label="Your Name",
+                placeholder="Enter your name here...",
+                container=True
+            )
+            login_btn = gr.Button("Start Chat", variant="primary")
+            login_error = gr.Markdown(visible=False)
         
-        gr.Examples(
-            examples=[
-                "I use 50 liters of diesel per day. Calculate annual emissions.",
-                "My monthly electricity consumption is 300 kWh in Japan for 2022",
-                "Calculate emissions for 100 liters of petrol",
-                "I run a small delivery fleet of 12 diesel vans. Each travels average 50km per day. Estimate annual emissions.",
-                "Estimate annual emissions for 120 kWh monthly electricity consumption in USA for 2022"
-            ],
-            inputs=msg
-        )
+        # Main chat interface (shown after login)
+        with gr.Column(visible=False) as chat_interface:
+            gr.Markdown(
+                """
+                # 🌍 GHG Emission Calculator
+                
+                Calculate greenhouse gas emissions from **fuel consumption** or **electricity usage**.
+                
+                **Examples:**
+                - "I use 50 liters of diesel per day"
+                - "My monthly electricity consumption is 300 kWh in Japan for 2022"
+                - "Calculate emissions for 100 liters of petrol"
+                
+                Just describe your fuel or electricity usage, and I'll calculate the emissions for you!
+                """
+            )
+            
+            chatbot = gr.Chatbot(
+                label="Conversation",
+                height=500
+            )
+            
+            with gr.Row():
+                msg = gr.Textbox(
+                    label="Your Question",
+                    placeholder="Enter your query here...",
+                    scale=4,
+                    container=False
+                )
+                submit_btn = gr.Button("Submit", variant="primary", scale=1)
+                clear_btn = gr.Button("Clear", scale=1)
+            
+            gr.Examples(
+                examples=[
+                    "I use 50 liters of diesel per day. Calculate annual emissions.",
+                    "My monthly electricity consumption is 300 kWh in Japan for 2022",
+                    "Calculate emissions for 100 liters of petrol",
+                    "I run a small delivery fleet of 12 diesel vans. Each travels average 50km per day. Estimate annual emissions.",
+                    "Estimate annual emissions for 120 kWh monthly electricity consumption in USA for 2022"
+                ],
+                inputs=msg
+            )
 
-        gr.Markdown("## 📊 Live Emission Dashboard")
-        live_chart = gr.Plot(
-            label="Emission Source Comparison (tonnes)",
-        )
-        gr.Markdown("Chart refreshes automatically when new records are stored.")
-        refresh_timer = gr.Timer(10, active=True)
-        refresh_timer.tick(build_emission_chart, None, live_chart)
-        demo.load(build_emission_chart, None, live_chart)
+            gr.Markdown("## 📊 Live Emission Dashboard")
+            live_chart = gr.Plot(
+                label="Emission Source Comparison (tonnes)",
+            )
+            gr.Markdown("Chart refreshes automatically when new records are stored.")
+            refresh_timer = gr.Timer(10, active=True)
+            refresh_timer.tick(build_emission_chart, None, live_chart)
+            demo.load(build_emission_chart, None, live_chart)
         
-        async def respond(message, history):
+        def handle_login(name, current_state):
+            """Handle user login and generate new session"""
+            if not name or not name.strip():
+                return (
+                    gr.update(visible=True),  # login_interface
+                    gr.update(visible=False),  # chat_interface
+                    gr.update(visible=True, value="⚠️ Please enter your name."),  # login_error
+                    current_state  # state
+                )
+            
+            # Generate new session ID
+            user_id = name.strip()
+            session_id = f"session_{uuid.uuid4().hex[:8]}"
+            
+            new_state = {
+                "user_id": user_id,
+                "session_id": session_id,
+                "logged_in": True
+            }
+            
+            return (
+                gr.update(visible=False),  # login_interface
+                gr.update(visible=True),  # chat_interface
+                gr.update(visible=False),  # login_error
+                new_state  # state
+            )
+        
+        def generate_new_session(current_state):
+            """Generate a new session ID when page loads/reloads"""
+            if current_state and current_state.get("logged_in"):
+                # Generate new session ID but keep user_id
+                new_state = {
+                    "user_id": current_state["user_id"],
+                    "session_id": f"session_{uuid.uuid4().hex[:8]}",
+                    "logged_in": True
+                }
+                return new_state
+            return current_state
+        
+        async def respond(message, history, current_state):
             """Handle user message and get bot response"""
             if not message or not message.strip():
                 return history, ""
             
+            if not current_state or not current_state.get("logged_in"):
+                return history, ""
+            
+            user_id = current_state["user_id"]
+            session_id = current_state["session_id"]
+            
             # Get bot response (process_query will add both user message and response)
-            updated_history, _ = await process_query(message, history)
+            updated_history, _ = await process_query(message, history, user_id, session_id)
             return updated_history, ""
         
-        msg.submit(respond, [msg, chatbot], [chatbot, msg])
-        submit_btn.click(respond, [msg, chatbot], [chatbot, msg])
+        # Login button handler
+        login_btn.click(
+            handle_login,
+            inputs=[name_input, state],
+            outputs=[login_interface, chat_interface, login_error, state]
+        )
+        
+        # Enter key on name input
+        name_input.submit(
+            handle_login,
+            inputs=[name_input, state],
+            outputs=[login_interface, chat_interface, login_error, state]
+        )
+        
+        # Chat handlers
+        msg.submit(respond, [msg, chatbot, state], [chatbot, msg])
+        submit_btn.click(respond, [msg, chatbot, state], [chatbot, msg])
         clear_btn.click(lambda: ([], ""), None, [chatbot, msg], queue=False)
+        
+        # Generate new session on page load
+        demo.load(generate_new_session, inputs=[state], outputs=[state])
     
     return demo
 
