@@ -21,6 +21,7 @@ from google.genai import types
 
 from data_types.dto import EmissionOutput
 from utils.mongo_utils import fetch_emission_metrics
+from services.emission_record_service import save_emission_record
 
 APP_NAME = "Default"
 
@@ -234,6 +235,24 @@ async def process_query(query: str, history: list, user_id: str, session_id: str
             except Exception as mem_error:
                 # Log but don't fail if memory save fails
                 print(f"Warning: Failed to save to memory: {mem_error}")
+        
+        if response.final_emission is not None:
+            try:
+                save_success = await save_emission_record(
+                    response, 
+                    query, 
+                    session_service,
+                    memory_service,
+                    APP_NAME,
+                    USER_ID,
+                    SESSION_ID
+                )
+                if save_success:
+                    print("Emission record saved successfully to database.")
+                else:
+                    print("Warning: Failed to save emission record to database.")
+            except Exception as e:
+                print(f"Error during emission record saving: {e}")
         
         # Format the response
         formatted_response = format_response(response)
