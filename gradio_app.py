@@ -8,6 +8,11 @@ import plotly.graph_objects as go
 from agents.root_emission_calculation_agent import root_emission_calculation_agent
 from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.adk.memory import InMemoryMemoryService # Import MemoryService
+from google.adk.apps.app import App, EventsCompactionConfig
+from google.adk.sessions.sqlite_session_service import SqliteSessionService
+
+
+
 
 from google.adk.runners import Runner
 from google.genai import types
@@ -27,6 +32,9 @@ memory_service = (
     InMemoryMemoryService()
 )  
 
+db_path = "emissions_sessions.db"
+
+
 async def setup_session_and_runner(session_service: BaseSessionService):    
     try:
         session = await session_service.create_session(
@@ -37,9 +45,23 @@ async def setup_session_and_runner(session_service: BaseSessionService):
             app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
         )
 
+    # runner = Runner(
+    #     agent=root_emission_calculation_agent, 
+    #     app_name=APP_NAME, 
+    #     session_service=session_service,
+    #     memory_service=memory_service,
+    # )
+    research_app_compacting = App(
+        name=APP_NAME,
+        root_agent=root_emission_calculation_agent,        
+        events_compaction_config=EventsCompactionConfig(
+            compaction_interval=5,  # Trigger compaction every 5 invocations
+            overlap_size=2,  # Keep 2 previous turn for context
+        ),
+    )
+
     runner = Runner(
-        agent=root_emission_calculation_agent, 
-        app_name=APP_NAME, 
+        app=research_app_compacting,         
         session_service=session_service,
         memory_service=memory_service,
     )
@@ -189,16 +211,13 @@ async def process_query(query: str, history: list) -> tuple:
     
     # Initialize runner if not already done
     if runner is None:
-        session_service = InMemorySessionService()
+        # session_service = InMemorySessionService()
+        session_service = SqliteSessionService(db_path=db_path)
         _, runner = await setup_session_and_runner(session_service)
     
     try:
         # Call the agent
         response = await call_agent_async(query, runner)
-
-        print("Response::::::::::::::")
-        print(response)
-        print("Response::::::::::::::")
         
         # Format the response
         formatted_response = format_response(response)
