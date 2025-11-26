@@ -10,7 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from data_types.dto import EmissionData, EmissionOutput, EmissionRecord
-from utils.mongo_utils import save_emission_record
+from utils.mongo_utils import save_emission_record_in_database
 
 
 def generate_random_emission_record(emission_source: Optional[str] = None) -> str:
@@ -66,7 +66,7 @@ def generate_random_emission_record(emission_source: Optional[str] = None) -> st
         emission_source=source,
     )
 
-    return save_emission_record(record)
+    return save_emission_record_in_database(record)
 
 
 if __name__ == "__main__":
