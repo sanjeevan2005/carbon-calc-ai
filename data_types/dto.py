@@ -25,7 +25,6 @@ class FuelEnum(str, Enum):
     residual_fuel_oil = "residual_fuel_oil"
     coal_tar = "coal_tar"
     charcoal = "charcoal"
-    biodiesel = "biodiesel"
     biogasoline = "biogasoline"
     sulphite_lyes = "sulphite_lyes"
     landfill_gas = "landfill_gas"
