@@ -1,11 +1,14 @@
 import aiosqlite
 import json
 import base64
-from typing import Optional, Any, List
+import re
+from datetime import datetime
+from typing import Optional, Any, List, Set
 from google.adk.memory import BaseMemoryService
 from google.adk.memory.base_memory_service import SearchMemoryResponse
 from google.adk.memory.memory_entry import MemoryEntry
 from google.adk.sessions import Session
+from google.genai import types
 
 
 def _serialize_for_json(obj: Any) -> Any:
@@ -30,6 +33,21 @@ def _serialize_for_json(obj: Any) -> Any:
     else:
         # Fallback: convert to string
         return str(obj)
+
+
+def _user_key(app_name: str, user_id: str) -> str:
+    """Create a user key from app_name and user_id."""
+    return f'{app_name}/{user_id}'
+
+
+def _extract_words_lower(text: str) -> Set[str]:
+    """Extracts words from a string and converts them to lowercase."""
+    return set([word.lower() for word in re.findall(r'[A-Za-z]+', text)])
+
+
+def _format_timestamp(timestamp: float) -> str:
+    """Formats the timestamp of the memory entry."""
+    return datetime.fromtimestamp(timestamp).isoformat()
 
 
 class SqliteMemoryService(BaseMemoryService):
@@ -141,6 +159,7 @@ class SqliteMemoryService(BaseMemoryService):
     ) -> SearchMemoryResponse:
         """
         Search memory entries for a given query.
+        Implementation follows the same pattern as InMemoryMemoryService.
         
         Parameters
         ----------
@@ -158,14 +177,14 @@ class SqliteMemoryService(BaseMemoryService):
         """
         await self._ensure_initialized()
         
-        # Simple text search in session data
-        # For more sophisticated search, you could use full-text search or embeddings
-        query_lower = query.lower()
-        matching_memories = []
+        user_key = _user_key(app_name, user_id)
+        words_in_query = _extract_words_lower(query)
+        response = SearchMemoryResponse()
         
+        # Load all sessions for this user from database
         async with aiosqlite.connect(self.db_path) as db:
             async with db.execute("""
-                SELECT session_data, created_at, id
+                SELECT session_data, created_at
                 FROM memory_entries 
                 WHERE app_name = ? AND user_id = ?
                 ORDER BY created_at DESC
@@ -173,39 +192,90 @@ class SqliteMemoryService(BaseMemoryService):
                 rows = await cursor.fetchall()
                 
                 for row in rows:
-                    session_data_str, created_at, entry_id = row
+                    session_data_str, created_at = row
                     session_data = json.loads(session_data_str)
+                    events = session_data.get("events", [])
                     
-                    # Simple keyword matching - check if query appears in session data
-                    session_text = json.dumps(session_data).lower()
-                    if query_lower in session_text:
-                        # Extract text content from session events for MemoryEntry
-                        # This is a simplified conversion - you may need to adjust based on your needs
-                        content_text = ""
-                        events = session_data.get("events", [])
-                        for event in events:
-                            if isinstance(event, dict):
-                                content = event.get("content", {})
-                                if isinstance(content, dict):
-                                    parts = content.get("parts", [])
-                                    for part in parts:
-                                        if isinstance(part, dict) and "text" in part:
-                                            content_text += part["text"] + " "
+                    # Process each event in the session
+                    for event_data in events:
+                        if not isinstance(event_data, dict):
+                            continue
                         
-                        # Create MemoryEntry from session data
-                        memory_entry = MemoryEntry(
-                            id=str(entry_id),
-                            content=content_text.strip() if content_text else query,
-                            author="system",
-                            timestamp=created_at,
-                            custom_metadata={"session_id": session_data.get("session_id", "")}
-                        )
-                        matching_memories.append(memory_entry)
+                        # Reconstruct event content from stored data
+                        content_dict = event_data.get("content", {})
+                        if not content_dict:
+                            continue
+                        
+                        # Extract parts from content
+                        parts_list = content_dict.get("parts", [])
+                        if not parts_list:
+                            continue
+                        
+                        # Extract text from parts
+                        event_text_parts = []
+                        event_content_parts = []
+                        for part_data in parts_list:
+                            if isinstance(part_data, dict):
+                                if "text" in part_data and part_data["text"]:
+                                    text = part_data["text"]
+                                    event_text_parts.append(text)
+                                    # Reconstruct Part object for content
+                                    event_content_parts.append(types.Part(text=text))
+                        
+                        if not event_text_parts:
+                            continue
+                        
+                        # Extract words from event text (same as InMemoryMemoryService)
+                        words_in_event = _extract_words_lower(' '.join(event_text_parts))
+                        if not words_in_event:
+                            continue
+                        
+                        # Check if any query word appears in event words
+                        if any(query_word in words_in_event for query_word in words_in_query):
+                            # Reconstruct Content object
+                            # Get role from event data or content dict
+                            event_role = event_data.get("role") or content_dict.get("role") or "user"
+                            event_content = types.Content(
+                                role=event_role,
+                                parts=event_content_parts
+                            )
+                            
+                            # Get author and timestamp
+                            author = event_data.get("author", "user")
+                            timestamp = event_data.get("timestamp")
+                            
+                            # If event doesn't have timestamp, use session created_at
+                            if timestamp is None:
+                                if created_at:
+                                    try:
+                                        # created_at might be a string (ISO format) or float (timestamp)
+                                        if isinstance(created_at, str):
+                                            timestamp = datetime.fromisoformat(created_at.replace('Z', '+00:00')).timestamp()
+                                        elif isinstance(created_at, (int, float)):
+                                            timestamp = float(created_at)
+                                        else:
+                                            timestamp = None
+                                    except:
+                                        timestamp = None
+                            
+                            # Format timestamp for MemoryEntry
+                            formatted_timestamp = ""
+                            if timestamp:
+                                try:
+                                    formatted_timestamp = _format_timestamp(timestamp)
+                                except:
+                                    formatted_timestamp = ""
+                            
+                            # Create MemoryEntry (same as InMemoryMemoryService)
+                            response.memories.append(
+                                MemoryEntry(
+                                    content=event_content,
+                                    author=author,
+                                    timestamp=formatted_timestamp,
+                                )
+                            )
         
-        # Return SearchMemoryResponse with matching entries (limit to 10 results)
-        return SearchMemoryResponse(
-            memories=matching_memories[:10]
-        )
+        return response
     
     async def get_recent_memories(
         self,

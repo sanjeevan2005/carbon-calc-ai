@@ -117,64 +117,107 @@ async def setup_session_and_runner(session_service: BaseSessionService, memory_s
     )
     return session, runner
 
-async def call_agent_async(query: str, runner: Runner, user_id: str, session_id: str) -> EmissionOutput:
+async def call_agent_async(query: str, runner: Runner,user_id: str, session_id: str) -> EmissionOutput:
     content = types.Content(role="user", parts=[types.Part(text=query)])
     events = runner.run_async(user_id=user_id, session_id=session_id, new_message=content)
 
-    # Suppress warnings about non-text parts (function calls) in the response
-    # We're intentionally only extracting text parts, which is correct behavior
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", message=".*non-text parts.*")
-        warnings.filterwarnings("ignore", message=".*function_call.*")
-        warnings.filterwarnings("ignore", category=UserWarning, module="google.genai")
+    async for event in events:        
+        if event.is_final_response():
+            parts = getattr(event.content, "parts", None) or []
+            text_chunks = [
+                part.text for part in parts if hasattr(part, "text") and part.text
+            ]
+
+            if not text_chunks:
+                # Try to get response from state if available
+                if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
+                    state = event.actions.state_delta
+                    if 'initial_ghg_emission_response' in state:
+                        return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
+                return EmissionOutput(
+                    final_emission=None,
+                    need_user_input=True,
+                    query=query,
+                    message="No response received from agent."
+                )
+
+            final_response = "\n".join(text_chunks).strip()
+            
+            # Try to parse as JSON first
+            try:
+                return EmissionOutput.model_validate(json.loads(final_response))
+            except (json.JSONDecodeError, ValueError):
+                # If not JSON, try to get from state
+                if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
+                    state = event.actions.state_delta
+                    if 'initial_ghg_emission_response' in state:
+                        return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
+                # Return the text response as message
+                return EmissionOutput(
+                    final_emission=None,
+                    need_user_input=False,
+                    query=query,
+                    message=final_response
+                )
+
+# async def call_agent_async(query: str, runner: Runner, user_id: str, session_id: str) -> EmissionOutput:
+#     content = types.Content(role="user", parts=[types.Part(text=query)])
+#     events = runner.run_async(user_id=user_id, session_id=session_id, new_message=content)
+
+#     # Suppress warnings about non-text parts (function calls) in the response
+#     # We're intentionally only extracting text parts, which is correct behavior
+#     with warnings.catch_warnings():
+#         warnings.filterwarnings("ignore", message=".*non-text parts.*")
+#         warnings.filterwarnings("ignore", message=".*function_call.*")
+#         warnings.filterwarnings("ignore", category=UserWarning, module="google.genai")
         
-        async for event in events:
-            if event.is_final_response():
-                parts = getattr(event.content, "parts", None) or []
-                # Extract text from parts, handling both text and function_call parts
-                text_chunks = []
-                for part in parts:
-                    if hasattr(part, "text") and part.text:
-                        # Ensure text is not None before appending
-                        text = part.text
-                        if text is not None:
-                            text_chunks.append(str(text))
-                    # If there's a function_call, we can log it but continue with text parts
-                    elif hasattr(part, "function_call"):
-                        # Function calls are handled by the agent framework, we just need text response
-                        pass
+#         async for event in events:
+#             if event.is_final_response():
+#                 parts = getattr(event.content, "parts", None) or []
+#                 # Extract text from parts, handling both text and function_call parts
+#                 text_chunks = []
+#                 for part in parts:
+#                     if hasattr(part, "text") and part.text:
+#                         # Ensure text is not None before appending
+#                         text = part.text
+#                         if text is not None:
+#                             text_chunks.append(str(text))
+#                     # If there's a function_call, we can log it but continue with text parts
+#                     elif hasattr(part, "function_call"):
+#                         # Function calls are handled by the agent framework, we just need text response
+#                         pass
 
-                if not text_chunks:
-                    # Try to get response from state if available
-                    if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
-                        state = event.actions.state_delta
-                        if 'initial_ghg_emission_response' in state:
-                            return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
-                    return EmissionOutput(
-                        final_emission=None,
-                        need_user_input=True,
-                        query=query or "",
-                        message="No response received from agent."
-                    )
+#                 if not text_chunks:
+#                     # Try to get response from state if available
+#                     if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
+#                         state = event.actions.state_delta
+#                         if 'initial_ghg_emission_response' in state:
+#                             return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
+#                     return EmissionOutput(
+#                         final_emission=None,
+#                         need_user_input=True,
+#                         query=query or "",
+#                         message="No response received from agent."
+#                     )
 
-                final_response = "\n".join(text_chunks).strip() if text_chunks else ""
+#                 final_response = "\n".join(text_chunks).strip() if text_chunks else ""
                 
-                # Try to parse as JSON first
-                try:
-                    return EmissionOutput.model_validate(json.loads(final_response))
-                except (json.JSONDecodeError, ValueError):
-                    # If not JSON, try to get from state
-                    if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
-                        state = event.actions.state_delta
-                        if 'initial_ghg_emission_response' in state:
-                            return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
-                    # Return the text response as message
-                    return EmissionOutput(
-                        final_emission=None,
-                        need_user_input=False,
-                        query=query or "",
-                        message=final_response if final_response else "No response received."
-                    )
+#                 # Try to parse as JSON first
+#                 try:
+#                     return EmissionOutput.model_validate(json.loads(final_response))
+#                 except (json.JSONDecodeError, ValueError):
+#                     # If not JSON, try to get from state
+#                     if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
+#                         state = event.actions.state_delta
+#                         if 'initial_ghg_emission_response' in state:
+#                             return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
+#                     # Return the text response as message
+#                     return EmissionOutput(
+#                         final_emission=None,
+#                         need_user_input=False,
+#                         query=query or "",
+#                         message=final_response if final_response else "No response received."
+#                     )
 
 def format_response(output: EmissionOutput) -> str:
     """Format the EmissionOutput for display in Gradio"""
@@ -199,7 +242,7 @@ def format_response(output: EmissionOutput) -> str:
             result += f"**Details:**\n{output.message}\n"
         return result
     else:
-        result = "❌ **Error**\n\n"
+        result = "Information: \n\n"
         message = output.message if output.message is not None else ""
         if message:
             result += f"{message}\n"
@@ -308,11 +351,7 @@ async def process_query(query: str, history: list, user_id: str, session_id: str
     try:
         # Call the agent
         response = await call_agent_async(query, runner, user_id, session_id)
-
-        print("--------------------------------")
-        print(f"Response: {response}")
-        print("--------------------------------")
-        
+    
         # Save session to memory after agent response
         if memory_service is not None:
             try:
@@ -332,8 +371,8 @@ async def process_query(query: str, history: list, user_id: str, session_id: str
                     session_service,
                     memory_service,
                     APP_NAME,
-                    USER_ID,
-                    SESSION_ID
+                    user_id,
+                    session_id
                 )
                 if save_success:
                     print("Emission record saved successfully to database.")
@@ -448,6 +487,7 @@ def create_gradio_interface():
             # Generate new session ID
             user_id = name.strip()
             session_id = f"session_{uuid.uuid4().hex[:8]}"
+            # session_id = user_id
             
             new_state = {
                 "user_id": user_id,
