@@ -2,12 +2,16 @@
 
 import json
 import asyncio
+
 import gradio as gr
+import plotly.graph_objects as go
 from agents.root_emission_calculation_agent import root_emission_calculation_agent
 from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.adk.runners import Runner
 from google.genai import types
+
 from data_types.dto import EmissionOutput
+from utils.mongo_utils import fetch_emission_metrics
 
 APP_NAME = "Default"
 USER_ID = "user_1"
@@ -107,6 +111,68 @@ def format_response(output: EmissionOutput) -> str:
             result += "An error occurred while processing your request.\n"
         return result
 
+
+def build_emission_chart():
+    """
+    Generate a grouped bar chart showing tonne-level emissions per source.
+    """
+    try:
+        metrics = fetch_emission_metrics()
+    except Exception as exc:
+        fig = go.Figure()
+        fig.add_annotation(
+            text=f"Unable to load data: {exc}",
+            showarrow=False,
+            xref="paper",
+            yref="paper",
+            x=0.5,
+            y=0.5,
+        )
+        fig.update_layout(
+            title="Emission Sources (error)",
+            yaxis_title="Tonnes",
+        )
+        return fig
+
+    if not metrics:
+        fig = go.Figure()
+        fig.add_annotation(
+            text="No emission records available yet.",
+            showarrow=False,
+            xref="paper",
+            yref="paper",
+            x=0.5,
+            y=0.5,
+        )
+        fig.update_layout(
+            title="Emission Sources",
+            yaxis_title="Tonnes",
+        )
+        return fig
+
+    categories = [record["emission_source"] for record in metrics]
+    t_co2 = [float(record.get("t_co2", 0) or 0) for record in metrics]
+    t_ch4 = [float(record.get("t_ch4", 0) or 0) for record in metrics]
+    t_n2o = [float(record.get("t_n2o", 0) or 0) for record in metrics]
+    t_co2e = [float(record.get("t_co2e", 0) or 0) for record in metrics]
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(name="t_CO₂", x=categories, y=t_co2, marker_color="#2E86AB"))
+    fig.add_trace(go.Bar(name="t_CH₄", x=categories, y=t_ch4, marker_color="#9C27B0"))
+    fig.add_trace(go.Bar(name="t_N₂O", x=categories, y=t_n2o, marker_color="#FF7043"))
+    fig.add_trace(go.Bar(name="t_CO₂e", x=categories, y=t_co2e, marker_color="#26A69A"))
+
+    fig.update_layout(
+        barmode="group",
+        title="Emission Tonnes by Source",
+        xaxis_title="Emission Source",
+        yaxis_title="Tonnes",
+        legend_title="Metric",
+        template="plotly_white",
+        height=450,
+    )
+    return fig
+
 async def process_query(query: str, history: list) -> tuple:
     """Process user query and return response"""
     global runner, session_service
@@ -188,6 +254,15 @@ def create_gradio_interface():
             ],
             inputs=msg
         )
+
+        gr.Markdown("## 📊 Live Emission Dashboard")
+        live_chart = gr.Plot(
+            label="Emission Source Comparison (tonnes)",
+        )
+        gr.Markdown("Chart refreshes automatically when new records are stored.")
+        refresh_timer = gr.Timer(10, active=True)
+        refresh_timer.tick(build_emission_chart, None, live_chart)
+        demo.load(build_emission_chart, None, live_chart)
         
         async def respond(message, history):
             """Handle user message and get bot response"""

@@ -1,6 +1,6 @@
 import os
 from contextlib import contextmanager
-from typing import Generator, Optional
+from typing import Generator, List, Optional
 
 from pymongo import MongoClient
 from pymongo.collection import Collection
@@ -89,4 +89,64 @@ def save_emission_record(
         payload = record.model_dump()
         insert_result = collection.insert_one(payload)
         return str(insert_result.inserted_id)
+
+
+def fetch_emission_metrics(
+    uri: Optional[str] = None,
+    db_name: Optional[str] = None,
+    collection_name: Optional[str] = None,
+) -> List[dict]:
+    """
+    Retrieve aggregated tonne-level emissions grouped by emission_source.
+    """
+    pipeline = [
+        {
+            "$match": {
+                "emission_output.final_emission": {"$ne": None},
+                "emission_source": {"$ne": None},
+            }
+        },
+        {
+            "$project": {
+                "emission_source": 1,
+                "t_co2": {
+                    "$ifNull": ["$emission_output.final_emission.t_co2", 0],
+                },
+                "t_ch4": {
+                    "$ifNull": ["$emission_output.final_emission.t_ch4", 0],
+                },
+                "t_n2o": {
+                    "$ifNull": ["$emission_output.final_emission.t_n2o", 0],
+                },
+                "t_co2e": {
+                    "$ifNull": ["$emission_output.final_emission.t_co2e", 0],
+                },
+            }
+        },
+        {
+            "$group": {
+                "_id": "$emission_source",
+                "t_co2": {"$sum": "$t_co2"},
+                "t_ch4": {"$sum": "$t_ch4"},
+                "t_n2o": {"$sum": "$t_n2o"},
+                "t_co2e": {"$sum": "$t_co2e"},
+            }
+        },
+        {
+            "$project": {
+                "_id": 0,
+                "emission_source": "$_id",
+                "t_co2": 1,
+                "t_ch4": 1,
+                "t_n2o": 1,
+                "t_co2e": 1,
+            }
+        },
+        {"$sort": {"emission_source": 1}},
+    ]
+
+    with mongo_client(uri) as client:
+        collection = get_emission_collection(client, db_name, collection_name)
+        records = list(collection.aggregate(pipeline))
+        return records
 

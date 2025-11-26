@@ -18,3 +18,4 @@ numpy
 pydantic
 gradio
 pymongo
+plotly
