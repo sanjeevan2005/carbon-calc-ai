@@ -7,7 +7,7 @@ from pymongo.collection import Collection
 
 from data_types.dto import EmissionRecord
 
-DEFAULT_MONGODB_URI = "mongodb://localhost:27017"
+DEFAULT_MONGODB_URI = "mongodb://root:example@localhost:27017"
 DEFAULT_DB_NAME = "emissions"
 DEFAULT_COLLECTION_NAME = "emission_records"
 

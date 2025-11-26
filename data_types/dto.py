@@ -120,3 +120,5 @@ class GridEmissionFactorResponse(BaseModel):
 class EmissionRecord(BaseModel):    
     emission_output: EmissionOutput = Field(..., description="Emission output that was calculated.")    
     emission_source: str = Field(..., description="Source of the emission data.")
+
+   
