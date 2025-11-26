@@ -3,6 +3,7 @@
 import json
 import asyncio
 import uuid
+import warnings
 
 import gradio as gr
 import plotly.graph_objects as go
@@ -12,6 +13,7 @@ from google.adk.memory import InMemoryMemoryService # Import MemoryService
 from google.adk.apps.app import App, EventsCompactionConfig
 from google.adk.sessions.sqlite_session_service import SqliteSessionService
 from utils.sqlite_memory_service import SqliteMemoryService
+from google.adk.memory import BaseMemoryService
 
 
 
@@ -34,7 +36,52 @@ current_session_id = None
 db_path = "emissions_sessions.db"
 
 
-async def setup_session_and_runner(session_service: BaseSessionService, user_id: str, session_id: str):    
+async def load_memory_into_session(session, memory_service: BaseMemoryService, user_id: str):
+    """
+    Load recent memories into the session state so agents can access past conversations.
+    
+    Parameters
+    ----------
+    session : Session
+        The session to load memory into.
+    memory_service : BaseMemoryService
+        The memory service to retrieve memories from.
+    user_id : str
+        User ID to load memories for.
+    """
+    if memory_service is None:
+        return
+    
+    try:
+        # Get recent memories for the user
+        if hasattr(memory_service, 'get_recent_memories'):
+            recent_memories = await memory_service.get_recent_memories(
+                app_name=APP_NAME,
+                user_id=user_id,
+                limit=30  # Load last 30 conversations
+            )
+            
+            # Add memories to session state (session.state is a dict)
+            if hasattr(session, 'state') and session.state is not None:
+                if isinstance(session.state, dict):
+                    session.state['loaded_memories'] = recent_memories
+                    print(f"Loaded {len(recent_memories)} memory entries into session state")
+                else:
+                    # If state is not a dict, try to update it
+                    try:
+                        if not hasattr(session.state, 'loaded_memories'):
+                            session.state.loaded_memories = []
+                        session.state.loaded_memories = recent_memories
+                        print(f"Loaded {len(recent_memories)} memory entries into session state")
+                    except Exception as state_error:
+                        print(f"Warning: Could not update session state: {state_error}")
+    except Exception as e:
+        print(f"Warning: Failed to load memory into session: {e}")
+        import traceback
+        traceback.print_exc()
+
+
+async def setup_session_and_runner(session_service: BaseSessionService, memory_service: BaseMemoryService, user_id: str, session_id: str):    
     try:
         session = await session_service.create_session(
             app_name=APP_NAME, user_id=user_id, session_id=session_id
@@ -43,6 +90,9 @@ async def setup_session_and_runner(session_service: BaseSessionService, user_id:
         session = await session_service.get_session(
             app_name=APP_NAME, user_id=user_id, session_id=session_id
         )
+    
+    # Load memory into the session
+    await load_memory_into_session(session, memory_service, user_id)
 
     # runner = Runner(
     #     agent=root_emission_calculation_agent, 
@@ -54,8 +104,8 @@ async def setup_session_and_runner(session_service: BaseSessionService, user_id:
         name=APP_NAME,
         root_agent=root_emission_calculation_agent,        
         events_compaction_config=EventsCompactionConfig(
-            compaction_interval=5,  # Trigger compaction every 5 invocations
-            overlap_size=2,  # Keep 2 previous turn for context
+            compaction_interval=10,  # Trigger compaction every 5 invocations
+            overlap_size=10,  # Keep 2 previous turn for context
         ),
     )
 
@@ -70,44 +120,60 @@ async def call_agent_async(query: str, runner: Runner, user_id: str, session_id:
     content = types.Content(role="user", parts=[types.Part(text=query)])
     events = runner.run_async(user_id=user_id, session_id=session_id, new_message=content)
 
-    async for event in events:
-        if event.is_final_response():
-            parts = getattr(event.content, "parts", None) or []
-            text_chunks = [
-                part.text for part in parts if hasattr(part, "text") and part.text
-            ]
+    # Suppress warnings about non-text parts (function calls) in the response
+    # We're intentionally only extracting text parts, which is correct behavior
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*non-text parts.*")
+        warnings.filterwarnings("ignore", message=".*function_call.*")
+        warnings.filterwarnings("ignore", category=UserWarning, module="google.genai")
+        
+        async for event in events:
+            if event.is_final_response():
+                parts = getattr(event.content, "parts", None) or []
+                # Extract text from parts, handling both text and function_call parts
+                text_chunks = []
+                for part in parts:
+                    if hasattr(part, "text") and part.text:
+                        # Ensure text is not None before appending
+                        text = part.text
+                        if text is not None:
+                            text_chunks.append(str(text))
+                    # If there's a function_call, we can log it but continue with text parts
+                    elif hasattr(part, "function_call"):
+                        # Function calls are handled by the agent framework, we just need text response
+                        pass
 
-            if not text_chunks:
-                # Try to get response from state if available
-                if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
-                    state = event.actions.state_delta
-                    if 'initial_ghg_emission_response' in state:
-                        return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
-                return EmissionOutput(
-                    final_emission=None,
-                    need_user_input=True,
-                    query=query,
-                    message="No response received from agent."
-                )
+                if not text_chunks:
+                    # Try to get response from state if available
+                    if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
+                        state = event.actions.state_delta
+                        if 'initial_ghg_emission_response' in state:
+                            return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
+                    return EmissionOutput(
+                        final_emission=None,
+                        need_user_input=True,
+                        query=query or "",
+                        message="No response received from agent."
+                    )
 
-            final_response = "\n".join(text_chunks).strip()
-            
-            # Try to parse as JSON first
-            try:
-                return EmissionOutput.model_validate(json.loads(final_response))
-            except (json.JSONDecodeError, ValueError):
-                # If not JSON, try to get from state
-                if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
-                    state = event.actions.state_delta
-                    if 'initial_ghg_emission_response' in state:
-                        return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
-                # Return the text response as message
-                return EmissionOutput(
-                    final_emission=None,
-                    need_user_input=False,
-                    query=query,
-                    message=final_response
-                )
+                final_response = "\n".join(text_chunks).strip() if text_chunks else ""
+                
+                # Try to parse as JSON first
+                try:
+                    return EmissionOutput.model_validate(json.loads(final_response))
+                except (json.JSONDecodeError, ValueError):
+                    # If not JSON, try to get from state
+                    if hasattr(event, 'actions') and hasattr(event.actions, 'state_delta'):
+                        state = event.actions.state_delta
+                        if 'initial_ghg_emission_response' in state:
+                            return EmissionOutput.model_validate(state['initial_ghg_emission_response'])
+                    # Return the text response as message
+                    return EmissionOutput(
+                        final_emission=None,
+                        need_user_input=False,
+                        query=query or "",
+                        message=final_response if final_response else "No response received."
+                    )
 
 def format_response(output: EmissionOutput) -> str:
     """Format the EmissionOutput for display in Gradio"""
@@ -133,8 +199,9 @@ def format_response(output: EmissionOutput) -> str:
         return result
     else:
         result = "❌ **Error**\n\n"
-        if output.message:
-            result += f"{output.message}\n"
+        message = output.message if output.message is not None else ""
+        if message:
+            result += f"{message}\n"
         else:
             result += "An error occurred while processing your request.\n"
         return result
@@ -201,6 +268,23 @@ def build_emission_chart():
     )
     return fig
 
+async def ensure_memory_service_initialized(user_id: str):
+    """
+    Ensure memory service is initialized for the user so agents can access it.
+    The memory service is already passed to the Runner, and agents can use
+    the load_memory tool to search past conversations.
+    
+    Parameters
+    ----------
+    user_id : str
+        User ID to initialize memory service for.
+    """
+    global memory_service
+    
+    if memory_service is None:
+        memory_service = SqliteMemoryService(db_path=db_path)
+        print(f"Memory service initialized for user: {user_id}")
+
 async def process_query(query: str, history: list, user_id: str, session_id: str) -> tuple:
     """Process user query and return response"""
     global runner, session_service, memory_service, current_user_id, current_session_id
@@ -216,13 +300,17 @@ async def process_query(query: str, history: list, user_id: str, session_id: str
         session_service = SqliteSessionService(db_path=db_path)
         # Use SQLite memory service instead of in-memory
         memory_service = SqliteMemoryService(db_path=db_path)
-        _, runner = await setup_session_and_runner(session_service, user_id, session_id)
+        _, runner = await setup_session_and_runner(session_service, memory_service, user_id, session_id)
         current_user_id = user_id
         current_session_id = session_id
     
     try:
         # Call the agent
         response = await call_agent_async(query, runner, user_id, session_id)
+
+        print("--------------------------------")
+        print(f"Response: {response}")
+        print("--------------------------------")
         
         # Save session to memory after agent response
         if memory_service is not None:
@@ -328,7 +416,7 @@ def create_gradio_interface():
             refresh_timer.tick(build_emission_chart, None, live_chart)
             demo.load(build_emission_chart, None, live_chart)
         
-        def handle_login(name, current_state):
+        async def handle_login(name, current_state):
             """Handle user login and generate new session"""
             if not name or not name.strip():
                 return (
@@ -348,6 +436,9 @@ def create_gradio_interface():
                 "logged_in": True
             }
             
+            # Initialize memory service so agents can access past conversations
+            await ensure_memory_service_initialized(user_id)
+            
             return (
                 gr.update(visible=False),  # login_interface
                 gr.update(visible=True),  # chat_interface
@@ -355,15 +446,18 @@ def create_gradio_interface():
                 new_state  # state
             )
         
-        def generate_new_session(current_state):
-            """Generate a new session ID when page loads/reloads"""
+        async def generate_new_session(current_state):
+            """Generate a new session ID when page loads/reloads and initialize memory"""
             if current_state and current_state.get("logged_in"):
                 # Generate new session ID but keep user_id
+                user_id = current_state["user_id"]
                 new_state = {
-                    "user_id": current_state["user_id"],
+                    "user_id": user_id,
                     "session_id": f"session_{uuid.uuid4().hex[:8]}",
                     "logged_in": True
                 }
+                # Initialize memory service so agents can access past conversations
+                await ensure_memory_service_initialized(user_id)
                 return new_state
             return current_state
         
@@ -401,7 +495,7 @@ def create_gradio_interface():
         submit_btn.click(respond, [msg, chatbot, state], [chatbot, msg])
         clear_btn.click(lambda: ([], ""), None, [chatbot, msg], queue=False)
         
-        # Generate new session on page load
+        # Generate new session on page load and initialize memory
         demo.load(generate_new_session, inputs=[state], outputs=[state])
     
     return demo

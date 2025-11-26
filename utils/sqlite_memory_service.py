@@ -1,7 +1,7 @@
 import aiosqlite
 import json
 import base64
-from typing import Optional, Any
+from typing import Optional, Any, List
 from google.adk.memory import BaseMemoryService
 from google.adk.memory.base_memory_service import SearchMemoryResponse
 from google.adk.memory.memory_entry import MemoryEntry
@@ -206,4 +206,51 @@ class SqliteMemoryService(BaseMemoryService):
         return SearchMemoryResponse(
             memories=matching_memories[:10]
         )
+    
+    async def get_recent_memories(
+        self,
+        *,
+        app_name: str,
+        user_id: str,
+        limit: int = 5
+    ) -> List[dict]:
+        """
+        Get recent memory entries for a user (for loading past conversations).
+        
+        Parameters
+        ----------
+        app_name : str
+            Application name to filter by.
+        user_id : str
+            User ID to filter by.
+        limit : int
+            Maximum number of recent entries to return.
+        
+        Returns
+        -------
+        List[dict]
+            List of recent session data dictionaries.
+        """
+        await self._ensure_initialized()
+        
+        recent_sessions = []
+        
+        async with aiosqlite.connect(self.db_path) as db:
+            async with db.execute("""
+                SELECT session_data, created_at, session_id
+                FROM memory_entries 
+                WHERE app_name = ? AND user_id = ?
+                ORDER BY created_at DESC
+                LIMIT ?
+            """, (app_name, user_id, limit)) as cursor:
+                rows = await cursor.fetchall()
+                
+                for row in rows:
+                    session_data_str, created_at, session_id = row
+                    session_data = json.loads(session_data_str)
+                    session_data["_created_at"] = created_at
+                    session_data["_session_id"] = session_id
+                    recent_sessions.append(session_data)
+        
+        return recent_sessions
 
