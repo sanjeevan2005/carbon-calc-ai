@@ -438,38 +438,43 @@ def create_gradio_interface():
                 Just describe your fuel or electricity usage, and I'll calculate the emissions for you!
                 """
             )
-            
-            chatbot = gr.Chatbot(
-                label="Conversation",
-                height=500
-            )
-            
-            with gr.Row():
-                msg = gr.Textbox(
-                    label="Your Question",
-                    placeholder="Enter your query here...",
-                    scale=4,
-                    container=False
-                )
-                submit_btn = gr.Button("Submit", variant="primary", scale=1)
-                clear_btn = gr.Button("Clear", scale=1)
-            
-            gr.Examples(
-                examples=[
-                    "I use 50 liters of diesel per day. Calculate annual emissions.",
-                    "My monthly electricity consumption is 300 kWh in Japan for 2022",
-                    "Calculate emissions for 100 liters of petrol",
-                    "I run a small delivery fleet of 12 diesel vans. Each travels average 50km per day. Estimate annual emissions.",
-                    "Estimate annual emissions for 120 kWh monthly electricity consumption in USA for 2022"
-                ],
-                inputs=msg
-            )
 
-            gr.Markdown("## 📊 Live Emission Dashboard")
-            live_chart = gr.Plot(
-                label="Emission Source Comparison (tonnes)",
-            )
-            gr.Markdown("Chart refreshes automatically when new records are stored.")
+            # Two-column layout: Chat on left, Chart on right
+            with gr.Row():
+                with gr.Column(scale=1):
+                    chatbot = gr.Chatbot(
+                        label="Conversation",
+                        height=500
+                    )
+                    
+                    with gr.Row():
+                        msg = gr.Textbox(
+                            label="Your Question",
+                            placeholder="Enter your query here...",
+                            scale=4,
+                            container=False
+                        )
+                        submit_btn = gr.Button("Submit", variant="primary", scale=1)
+                        clear_btn = gr.Button("Clear", scale=1)
+                    
+                    gr.Examples(
+                        examples=[
+                            "I use 50 liters of diesel per day. Calculate annual emissions.",
+                            "My monthly electricity consumption is 300 kWh in Japan for 2022",
+                            "Calculate emissions for 100 liters of petrol",
+                            "I run a small delivery fleet of 12 diesel vans. Each travels average 50km per day. Estimate annual emissions.",
+                            "Estimate annual emissions for 120 kWh monthly electricity consumption in USA for 2022"
+                        ],
+                        inputs=msg
+                    )
+                
+                with gr.Column(scale=1):
+                    gr.Markdown("## 📊 Live Emission Dashboard")
+                    live_chart = gr.Plot(
+                        label="Emission Source Comparison (tonnes)",
+                    )
+                    gr.Markdown("Chart refreshes automatically when new records are stored.")
+            
             refresh_timer = gr.Timer(10, active=True)
             refresh_timer.tick(build_emission_chart, None, live_chart)
             demo.load(build_emission_chart, None, live_chart)
