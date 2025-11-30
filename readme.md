@@ -2,6 +2,8 @@
 
 A web-based application for calculating greenhouse gas emissions from fuel consumption or electricity usage, powered by Google ADK agents and Gradio.
 
+> **Note**: This implementation currently supports **two emission sources** (fuel-based and electricity-based emissions) for demonstration purposes. The system architecture is designed to be extensible, allowing additional emission sources (e.g., waste management, industrial processes, agriculture, transportation) to be added in the future by following the same agent and tool pattern.
+
 ---
 
 ## Problem Statement
@@ -63,7 +65,7 @@ A **multi-agent AI system** powered by Google's Agent Development Kit (ADK) that
 
 ### Key Features
 
-- ✅ **Dual Calculation Modes**: Fuel-based and electricity-based emissions
+- ✅ **Dual Calculation Modes**: Fuel-based and electricity-based emissions (demo implementation - extensible to more sources)
 - ✅ **Multi-Agent Architecture**: Specialized agents for different calculation types
 - ✅ **Intelligent Routing**: Automatic query classification and routing
 - ✅ **Data Persistence**: MongoDB storage for historical records
@@ -82,7 +84,9 @@ A **multi-agent AI system** powered by Google's Agent Development Kit (ADK) that
 
 ### Agent Architecture
 
-The system uses a **hierarchical multi-agent architecture**:
+The system uses a **hierarchical multi-agent architecture**. Currently, the system implements two specialized emission calculation agents (fuel-based and electricity-based) as a demonstration. The architecture is designed to be extensible—additional emission sources can be added by creating new specialized agents following the same pattern.
+
+**Current Implementation:**
 
 #### 1. Root Agent (`root_emission_calculation_agent`)
 - **Role**: Query router and orchestrator
@@ -126,6 +130,12 @@ The system uses a **hierarchical multi-agent architecture**:
 - **Tools**:
   - `load_memory`
   - `emission_record_save`
+
+**Extensibility**: To add new emission sources (e.g., waste management, agriculture, industrial processes), create:
+1. A new specialized agent (following the pattern of fuel/electricity agents)
+2. Corresponding tools for data retrieval and calculation
+3. Update the root agent to route to the new agent
+4. Add emission factors/data to the data layer
 
 ### Data Flow
 
