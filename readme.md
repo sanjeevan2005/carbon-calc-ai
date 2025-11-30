@@ -78,96 +78,7 @@ A **multi-agent AI system** powered by Google's Agent Development Kit (ADK) that
 
 ### System Architecture Diagram
 
-```mermaid
-graph TB
-    subgraph UI["User Interface - Gradio Web Application"]
-        Chat["Chat Interface"]
-        Dashboard["Live Dashboard"]
-        Examples["Example Queries"]
-    end
-    
-    subgraph ADK["Google ADK Runner"]
-        Session["Session Service"]
-        Memory["Memory Service"]
-        Orchestrator["Agent Orchestration"]
-    end
-    
-    subgraph Root["Root Emission Calculation Agent"]
-        Analyze["Analyzes user query"]
-        Route["Routes to specialized agent"]
-        LoadMem["Uses load_memory tool"]
-    end
-    
-    subgraph FuelAgent["Fuel-Based Emission Calculation Agent"]
-        FuelExtract["Extracts fuel type and consumption"]
-        FuelGet["Gets fuel factors"]
-        FuelCalc["Calculates emissions"]
-    end
-    
-    subgraph ElecAgent["Electricity Emission Calculation Agent"]
-        ElecExtract["Extracts country year kWh"]
-        ElecGet["Gets grid factors"]
-        ElecCalc["Calculates emissions"]
-    end
-    
-    subgraph Tools["Tools Layer"]
-        GetFuel["get_fuel_factor"]
-        GetGrid["get_grid_factors"]
-        CalcEmissions["calculate_emissions"]
-    end
-    
-    subgraph Data["Data Layer"]
-        FuelData["Fuel Factors - Pandas DF"]
-        GridData["Grid Factors - Pandas DF"]
-        GWPData["GWP Values - Pandas DF"]
-    end
-    
-    subgraph SaveAgent["Emission Record Saving Agent"]
-        Identify["Identifies emission source"]
-        Create["Creates EmissionRecord"]
-        Save["Saves to MongoDB"]
-    end
-    
-    subgraph DB["MongoDB Database]"
-        Collection["Collection: emission_records]"
-        Store["Stores EmissionRecord documents]"
-        Aggregate["Aggregates by emission_source]"
-        Power["Powers live dashboard]"
-    end
-    
-    Chat --> Session
-    Session --> Analyze
-    Analyze --> FuelExtract
-    Analyze --> ElecExtract
-    FuelExtract --> GetFuel
-    ElecExtract --> GetGrid
-    GetFuel --> FuelData
-    GetGrid --> GridData
-    FuelData --> FuelCalc
-    GridData --> ElecCalc
-    FuelCalc --> Identify
-    ElecCalc --> Identify
-    Identify --> Collection
-    Collection --> Dashboard
-    
-    classDef uiStyle fill:#e1f5ff,stroke:#2E86AB,stroke-width:2px,color:#000
-    classDef adkStyle fill:#fff4e1,stroke:#FF6B35,stroke-width:2px,color:#000
-    classDef rootStyle fill:#ffe1f5,stroke:#9C27B0,stroke-width:2px,color:#000
-    classDef agentStyle fill:#e1ffe1,stroke:#4CAF50,stroke-width:2px,color:#000
-    classDef toolsStyle fill:#f5e1ff,stroke:#9C27B0,stroke-width:2px,color:#000
-    classDef dataStyle fill:#ffe1e1,stroke:#F44336,stroke-width:2px,color:#000
-    classDef saveStyle fill:#e1ffff,stroke:#00BCD4,stroke-width:2px,color:#000
-    classDef dbStyle fill:#e1e1ff,stroke:#3F51B5,stroke-width:2px,color:#000
-    
-    class UI uiStyle
-    class ADK adkStyle
-    class Root rootStyle
-    class FuelAgent,ElecAgent agentStyle
-    class Tools toolsStyle
-    class Data dataStyle
-    class SaveAgent saveStyle
-    class DB dbStyle
-```
+![System Architecture](assets/images/system-architecture.svg)
 
 ### Agent Architecture
 
@@ -218,37 +129,7 @@ The system uses a **hierarchical multi-agent architecture**:
 
 ### Data Flow
 
-```mermaid
-flowchart TD
-    Start([User Query]) --> Root[Root Agent<br/>analyzes & routes]
-    
-    Root -->|Fuel Query| FuelAgent[Fuel Agent]
-    Root -->|Electricity Query| ElecAgent[Electricity Agent]
-    
-    FuelAgent --> FuelTools[Tools:<br/>get_fuel_factor<br/>calculate_emissions]
-    ElecAgent --> ElecTools[Tools:<br/>get_grid_factors<br/>calculate_electricity_emission]
-    
-    FuelTools --> FuelData[Fuel Factors]
-    ElecTools --> GridData[Grid Factors]
-    
-    FuelData --> FuelCalc[Calculation]
-    GridData --> ElecCalc[Calculation]
-    
-    FuelCalc --> Output[EmissionOutput]
-    ElecCalc --> Output
-    
-    Output --> SaveAgent[Record Saving Agent]
-    SaveAgent --> MongoDB[(MongoDB)]
-    MongoDB --> Dashboard[Live Dashboard]
-    
-    style Start fill:#e1f5ff
-    style Root fill:#ffe1f5
-    style FuelAgent fill:#e1ffe1
-    style ElecAgent fill:#e1ffe1
-    style Output fill:#fff4e1
-    style MongoDB fill:#e1e1ff
-    style Dashboard fill:#e1f5ff
-```
+![User Flow Diagram](assets/images/user-flow-diagram.png)
 
 
 ### Technology Stack
