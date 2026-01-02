@@ -444,7 +444,8 @@ def create_gradio_interface():
                 with gr.Column(scale=1):
                     chatbot = gr.Chatbot(
                         label="Conversation",
-                        height=500
+                        height=500,
+                        type="messages"
                     )
                     
                     with gr.Row():
