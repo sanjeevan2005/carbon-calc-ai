@@ -1,6 +1,8 @@
 from data_types.dto import EmissionCalculationResponse, EmissionData, FuelFactor, GasEnum
 from utils.utils import get_gwp_value
 
+MJ_TO_TJ = 1e-6  # emission factors are per TJ; NCV gives MJ per kg
+
 
 def calculate_emissions_by_fuel_consumed(
     fuel_consumption_liters: float,
@@ -36,9 +38,13 @@ def calculate_emissions_by_fuel_consumed(
         gwp_n2o = get_gwp_value(GasEnum.n2o);
 
         
-        kg_co2 = fuel_consumption_liters * fuel_factor.co2_emission_factor * fuel_factor.density * fuel_factor.ncv;
-        kg_ch4e = fuel_consumption_liters * fuel_factor.ch4_emission_factor * fuel_factor.density * fuel_factor.ncv;
-        kg_n2oe = fuel_consumption_liters * fuel_factor.n2o_emission_factor * fuel_factor.density * fuel_factor.ncv;
+        # IPCC 2006 (Vol. 2, Ch. 1) tier-1 method: emission = fuel energy (TJ) x emission factor (kg/TJ).
+        # litres -> kg via density (kg/L); kg -> MJ via NCV (MJ/kg); MJ -> TJ via 1e-6.
+        energy_tj = fuel_consumption_liters * fuel_factor.density * fuel_factor.ncv * MJ_TO_TJ
+
+        kg_co2 = energy_tj * fuel_factor.co2_emission_factor
+        kg_ch4e = energy_tj * fuel_factor.ch4_emission_factor
+        kg_n2oe = energy_tj * fuel_factor.n2o_emission_factor
 
         kg_CO2e = kg_co2 + (kg_ch4e * gwp_ch4) + (kg_n2oe * gwp_n2o);
 

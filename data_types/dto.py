@@ -50,19 +50,19 @@ class FuelFactor(BaseModel):
         description="Fuel type (validated using FuelEnum)"
     )
     co2_emission_factor: float = Field(
-        description="CO₂ emission factor (kg/unit)"
+        description="CO₂ emission factor (kg/TJ, net calorific basis, IPCC 2006)"
     )
     ch4_emission_factor: float = Field(
-        description="CH₄ emission factor (kg/unit)"
+        description="CH₄ emission factor (kg/TJ, net calorific basis, IPCC 2006)"
     )
     n2o_emission_factor: float = Field(
-        description="N₂O emission factor (kg/unit)"
+        description="N₂O emission factor (kg/TJ, net calorific basis, IPCC 2006)"
     )
     density: float = Field(
         description="Density of the fuel (kg/L)"
     )
     ncv: float = Field(
-        description="Net Calorific Value of the fuel (kJ/kg)"
+        description="Net Calorific Value of the fuel (MJ/kg, i.e. TJ/Gg as tabulated by IPCC)"
     )
 
     
